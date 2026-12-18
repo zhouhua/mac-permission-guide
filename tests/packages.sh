@@ -3,7 +3,7 @@ set -eu
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-cargo package --allow-dirty --locked --offline --target-dir "$tmp/target"
+cargo package --all-features --allow-dirty --locked --offline --target-dir "$tmp/target"
 npm pack --pack-destination "$tmp"
 cd "$tmp"
 if tar tzf target/package/mac-permission-guide-*.crate | grep -E '/(node_modules|target|react|tests)/'; then
@@ -20,7 +20,7 @@ version = "0.0.0"
 edition = "2021"
 
 [dependencies]
-mac-permission-guide = { path = "$crate" }
+mac-permission-guide = { path = "$crate", features = ["all-permissions"] }
 TOML
 cargo run --offline
 echo '{"name":"consumer","type":"module","private":true}' > package.json
@@ -31,10 +31,11 @@ import { createRoot } from 'react-dom/client'
 import { PermissionRow, usePermissionGuide, type PermissionAdapter } from 'mac-permission-guide-react'
 const adapter: PermissionAdapter = {
   status: async () => 'required',
+  request: async () => 'requesting',
   openSettings: async () => 'guiding',
 }
 export function Demo() {
-  return <PermissionRow guide={usePermissionGuide(adapter)} />
+  return <PermissionRow guide={usePermissionGuide(adapter)} permission="camera" />
 }
 createRoot(document.body.appendChild(document.createElement('div'))).render(<Demo />)
 TSX

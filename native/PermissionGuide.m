@@ -6,35 +6,13 @@
 #import <ApplicationServices/ApplicationServices.h>
 #endif
 
-static NSString *SettingsPane(MPGPermission kind) {
-    switch (kind) {
-    case MPGScreenRecording:
-        return @"Privacy_ScreenCapture";
-#ifdef MPG_ACCESSIBILITY
-    case MPGAccessibility:
-        return @"Privacy_Accessibility";
-#endif
-    }
-    return nil;
-}
-
-static bool Granted(MPGPermission kind) {
-    switch (kind) {
-    case MPGScreenRecording:
-        return CGPreflightScreenCaptureAccess();
-#ifdef MPG_ACCESSIBILITY
-    case MPGAccessibility:
-        return AXIsProcessTrusted();
-#endif
-    }
-    return false;
-}
-
 // Keep translations in the implementation so direct AppKit users need no resource bundle.
 typedef struct {
     __unsafe_unretained NSString *locale;
     __unsafe_unretained NSString *screen;
     __unsafe_unretained NSString *accessibility;
+    __unsafe_unretained NSString *input;
+    __unsafe_unretained NSString *disk;
     __unsafe_unretained NSString *drag;
     __unsafe_unretained NSString *instruction;
     __unsafe_unretained NSString *finder;
@@ -42,21 +20,29 @@ typedef struct {
 } MPGText;
 
 static const MPGText translations[] = {
-    { @"en", @"Allow screen recording", @"Allow accessibility access", @"Drag to list",
+    { @"en", @"Allow screen recording", @"Allow accessibility access",
+      @"Allow input monitoring", @"Allow full disk access", @"Drag to list",
       @"Drag the app into the list, then switch it on.", @"Reveal in Finder", @"Close" },
-    { @"zh-Hans", @"开启屏幕录制权限", @"开启辅助功能权限", @"拖到列表",
+    { @"zh-Hans", @"开启屏幕录制权限", @"开启辅助功能权限",
+      @"开启输入监控权限", @"开启完全磁盘访问权限", @"拖到列表",
       @"将左侧图标拖入列表，打开对应开关。", @"在访达中显示应用", @"关闭" },
-    { @"zh-Hant", @"開啟螢幕錄製權限", @"開啟輔助使用權限", @"拖到列表",
+    { @"zh-Hant", @"開啟螢幕錄製權限", @"開啟輔助使用權限",
+      @"開啟輸入監控權限", @"開啟完整磁碟取用權限", @"拖到列表",
       @"將左側圖示拖入列表，開啟對應的開關。", @"在 Finder 中顯示", @"關閉" },
-    { @"ja", @"画面収録を許可", @"アクセシビリティを許可", @"ドラッグ",
+    { @"ja", @"画面収録を許可", @"アクセシビリティを許可",
+      @"入力監視を許可", @"フルディスクアクセスを許可", @"ドラッグ",
       @"左のアイコンをリストにドラッグしてオンにします。", @"Finder で表示", @"閉じる" },
-    { @"ko", @"화면 기록 허용", @"손쉬운 사용 허용", @"드래그",
+    { @"ko", @"화면 기록 허용", @"손쉬운 사용 허용",
+      @"입력 모니터링 허용", @"전체 디스크 접근 허용", @"드래그",
       @"아이콘을 목록으로 드래그한 후 스위치를 켜세요.", @"Finder에서 보기", @"닫기" },
-    { @"fr", @"Autoriser la capture d’écran", @"Autoriser l’accessibilité", @"Faire glisser",
+    { @"fr", @"Autoriser la capture d’écran", @"Autoriser l’accessibilité",
+      @"Autoriser le suivi de la saisie", @"Autoriser l’accès complet au disque", @"Faire glisser",
       @"Glissez l’app dans la liste, puis activez-la.", @"Afficher dans le Finder", @"Fermer" },
-    { @"de", @"Bildschirmaufnahme erlauben", @"Bedienungshilfen erlauben", @"Ziehen",
+    { @"de", @"Bildschirmaufnahme erlauben", @"Bedienungshilfen erlauben",
+      @"Eingabeüberwachung erlauben", @"Festplattenvollzugriff erlauben", @"Ziehen",
       @"App in die Liste ziehen und aktivieren.", @"Im Finder zeigen", @"Schließen" },
-    { @"es", @"Permitir grabar la pantalla", @"Permitir acceso de accesibilidad", @"Arrastrar",
+    { @"es", @"Permitir grabar la pantalla", @"Permitir acceso de accesibilidad",
+      @"Permitir controlar la entrada", @"Permitir acceso total al disco", @"Arrastrar",
       @"Arrastra la app a la lista y actívala.", @"Mostrar en Finder", @"Cerrar" },
 };
 
@@ -91,6 +77,8 @@ static NSURL *AppURL(void) {
     NSURL *url = NSBundle.mainBundle.bundleURL;
     return [url.pathExtension.lowercaseString isEqualToString:@"app"] ? url : nil;
 }
+
+#include "PermissionRequests.inc"
 
 @interface MPGAppTile : NSView <NSDraggingSource>
 @property(nonatomic) BOOL dragging;
@@ -205,6 +193,10 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
     [self.tile addSubview:Label(text->drag, 11, NO, NSMakeRect(46, 15, 72, 16))];
     [bg addSubview:self.tile];
     NSString *title = permission == MPGScreenRecording ? text->screen : text->accessibility;
+#ifdef MPG_SETTINGS
+    if (permission == MPGInputMonitoring) title = text->input;
+    if (permission == MPGFullDiskAccess) title = text->disk;
+#endif
     [bg addSubview:Label(title, 14, YES, NSMakeRect(143, 54, 260, 21))];
     [bg addSubview:Label(text->instruction, 12, NO, NSMakeRect(143, 34, 288, 18))];
     NSButton *finder = [NSButton buttonWithTitle:text->finder
@@ -216,10 +208,14 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
     finder.alignment = NSTextAlignmentLeft;
     finder.frame = NSMakeRect(143, 10, 175, 21);
     [bg addSubview:finder];
-    NSButton *close = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"xmark.circle.fill"
-                                                          accessibilityDescription:text->close]
-                                         target:self
-                                         action:@selector(dismiss:)];
+    NSButton *close;
+    if (@available(macOS 11, *)) {
+        NSImage *symbol = [NSImage imageWithSystemSymbolName:@"xmark.circle.fill"
+                                   accessibilityDescription:text->close];
+        close = [NSButton buttonWithImage:symbol target:self action:@selector(dismiss:)];
+    } else {
+        close = [NSButton buttonWithTitle:@"×" target:self action:@selector(dismiss:)];
+    }
     close.accessibilityLabel = text->close;
     close.bordered = NO;
     close.frame = NSMakeRect(409, 55, 24, 24);
@@ -243,7 +239,7 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
     if (self.tile.dragging)
         return;
     NSTimeInterval elapsed = NSProcessInfo.processInfo.systemUptime - self.started;
-    if (elapsed >= 180 || Granted(self.permission)) {
+    if (elapsed >= 180 || Authorization(self.permission) == MPGGranted) {
         [self close];
         return;
     }
@@ -301,43 +297,76 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
 }
 @end
 
+static MPGState CurrentState(MPGPermission kind) {
+    MPGRequestToken *token = pending[kind];
+    if (token && !token.finished && NSProcessInfo.processInfo.systemUptime >= token.expires) {
+        pending[kind] = nil;
+        return MPGRequestFailed;
+    }
+#ifdef MPG_NOTIFICATIONS
+    if (kind == MPGNotifications && token && !token.finished) return MPGRequesting;
+#endif
+    MPGState state = Authorization(kind);
+    if (!token) return state;
+    if (state == MPGRequired && !token.finished) return MPGRequesting;
+    pending[kind] = nil;
+    if (token.failed && (state == MPGRequired || state == MPGRequesting)) return MPGRequestFailed;
+    return state;
+}
+
 MPGState MPGReadStatus(MPGPermission permission) {
-    if (!NSThread.isMainThread)
-        return MPGWrongThread;
-    if (!SettingsPane(permission))
-        return MPGUnsupported;
-    if (Granted(permission))
-        return MPGGranted;
-    return guide && guide.permission == permission ? MPGGuiding : MPGRequired;
+    if (!NSThread.isMainThread) return MPGWrongThread;
+    if (!SettingsPane(permission)) return MPGUnsupported;
+    MPGState state = CurrentState(permission);
+    if (guide && guide.permission == permission && (state == MPGRequired || state == MPGManual))
+        return MPGGuiding;
+    return state;
 }
 
 MPGState MPGOpenSettings(MPGPermission permission) {
-    if (!NSThread.isMainThread)
-        return MPGWrongThread;
-    NSString *pane = SettingsPane(permission);
-    if (!pane)
-        return MPGUnsupported;
-    NSString *link =
-        [@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:pane];
-    if (![NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:link]])
-        return MPGOpenFailed;
+    if (!NSThread.isMainThread) return MPGWrongThread;
+    NSURL *url = SettingsURL(permission);
+    if (!url) return MPGUnsupported;
+    if (![NSWorkspace.sharedWorkspace openURL:url]) {
+        NSURL *fallback = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security"];
+        if ([url isEqual:fallback] || ![NSWorkspace.sharedWorkspace openURL:fallback]) return MPGOpenFailed;
+        [guide close];
+        return MPGManual;
+    }
     [guide close];
-    if (Granted(permission))
-        return MPGGranted;
+    if (!CanDrag(permission)) return MPGReadStatus(permission);
+    MPGState state = Authorization(permission);
+    if (state == MPGGranted) return state;
     if (!AppURL()) {
-        if (permission == MPGScreenRecording)
-            CGRequestScreenCaptureAccess();
+        if (permission == MPGScreenRecording) CGRequestScreenCaptureAccess();
         return MPGReadStatus(permission);
     }
     guide = [[MPGGuidePanel alloc] initForPermission:permission];
-    if (!guide)
-        return MPGOpenFailed;
+    if (!guide) return MPGOpenFailed;
     guide.follow = [NSTimer scheduledTimerWithTimeInterval:.45
                                                     target:guide
                                                   selector:@selector(tick:)
                                                   userInfo:nil
                                                    repeats:YES];
     return MPGGuiding;
+}
+
+MPGState MPGRequest(MPGPermission kind) {
+    if (!NSThread.isMainThread) return MPGWrongThread;
+    if (!SettingsPane(kind)) return MPGUnsupported;
+    if (UsesPrompt(kind)) {
+        MPGState host = CheckHost(kind);
+        if (host != MPGRequired) return host;
+    }
+#ifdef MPG_NOTIFICATIONS
+    // Notification reads are asynchronous. The OS coalesces repeated requests.
+    if (kind == MPGNotifications && !pending[kind]) return StartPrompt(kind);
+#endif
+    MPGState state = MPGReadStatus(kind);
+    if (state == MPGRequired && !CanDrag(kind)) return StartPrompt(kind);
+    if (state == MPGRequired || state == MPGManual || state == MPGDenied || state == MPGLimited)
+        return MPGOpenSettings(kind);
+    return state;
 }
 
 MPGState MPGDismiss(MPGPermission permission) {

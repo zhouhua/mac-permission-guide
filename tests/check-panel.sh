@@ -11,11 +11,15 @@ cat > "$bundle/Info.plist" <<'PLIST'
 <key>CFBundleDisplayName</key><string>Atlas Viewer</string>
 <key>CFBundleExecutable</key><string>fixture</string>
 <key>CFBundleIdentifier</key><string>local.permission-guide.fixture</string>
+<key>NSCameraUsageDescription</key><string>Fixture using a simulated capture device.</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 </dict></plist>
 PLIST
-xcrun --sdk macosx clang -fobjc-arc -Werror -DMPG_ACCESSIBILITY=1 -framework AppKit \
+xcrun --sdk macosx clang -fobjc-arc -Werror -DMPG_ALL_PERMISSIONS=1 -framework AppKit \
   -framework CoreGraphics -framework Foundation -framework QuartzCore -framework ApplicationServices \
+  -framework AVFoundation -framework AVFAudio -framework Contacts -framework EventKit \
+  -framework Photos -framework Speech -framework CoreLocation -framework CoreBluetooth \
+  -framework Intents -framework UserNotifications -framework StoreKit -framework CoreServices \
   PanelChecks.m -o "$bundle/MacOS/fixture"
 "$bundle/MacOS/fixture"
 echo 'Offscreen panel checks passed'

@@ -1,7 +1,10 @@
 export type PermissionStatus = 'unsupported' | 'required' | 'guiding' | 'granted'
+  | 'requesting' | 'denied' | 'restricted' | 'limited' | 'manual'
 
 export interface PermissionAdapter {
   status(): Promise<PermissionStatus>
+  /** Prompt on a user action, or perform a host-specific first access. */
+  request?(): Promise<PermissionStatus>
   openSettings(): Promise<PermissionStatus>
 }
 
@@ -28,14 +31,20 @@ export function createPermissionController(adapter: PermissionAdapter | null) {
 
   async function run(opening: boolean) {
     if (!adapter || !listeners.size || snapshot.opening) return
+    if (opening && snapshot.status === 'requesting') return
     const request = ++version
     clearTimeout(timer)
     if (opening) publish({ ...snapshot, opening: true, failed: false })
     try {
-      const status = await (opening ? adapter.openSettings() : adapter.status())
+      const firstAccess = ['required', 'unknown', 'manual'].includes(snapshot.status)
+      const status = await (!opening
+        ? adapter.status()
+        : firstAccess && adapter.request ? adapter.request() : adapter.openSettings())
       if (request !== version) return
       publish({ status, opening: false, failed: false })
-      if (status === 'guiding' && request === version) timer = setTimeout(refresh, 1500)
+      if (request === version && (status === 'guiding' || status === 'requesting')) {
+        timer = setTimeout(refresh, status === 'requesting' ? 500 : 1500)
+      }
     } catch {
       if (request !== version) return
       publish({ status: 'unknown', opening: false, failed: opening })

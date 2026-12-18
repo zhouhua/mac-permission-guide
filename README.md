@@ -6,7 +6,7 @@
 
 Help people find your macOS app in System Settings. When they click a button, a floating AppKit panel follows the settings window. They drag your app’s icon into the list and turn on the switch themselves. **Only macOS can confirm that access is granted.**
 
-Screen Recording works by default. Accessibility is opt-in. The native panel works without Tauri or React.
+Only Screen Recording is compiled by default. [Choose the appropriate request flow](#request-one-permission-at-a-time) for each additional permission. The native panel works without Tauri or React.
 
 ## The guide in System Settings
 
@@ -44,6 +44,86 @@ The sample app is called Atlas. Your app supplies the icon and name on the left.
 [![Browser demo in Chinese showing the app icon over the highlighted Screen Recording list with a green plus sign](./docs/screenshots/drag-demo.webp)](https://zhouhua.site/projects/mac-permission-guide)
 
 </details>
+
+## Request one permission at a time
+
+`main` includes 39 identifiers, including different access scopes and Settings shortcuts. The published v0.1.0 only includes Screen Recording and optional Accessibility. There is no universal macOS grant API.
+
+```toml
+[dependencies]
+mac-permission-guide = { path = "../mac-permission-guide", features = ["camera", "microphone", "settings"] }
+```
+
+Enable only the features the host uses. Replace the feature list with `["all-permissions"]` to compile all integrations. This never requests permissions during installation, app launch or enumeration.
+
+```rust
+use mac_permission_guide::{Error, Permission, Status};
+
+// AppKit main thread, called only by the camera button.
+fn on_camera_click() -> Result<Status, Error> {
+    Permission::Camera.request()
+}
+
+// Run from a timer on the same thread while a request is pending.
+fn check_camera() -> Result<Status, Error> {
+    Permission::Camera.status()
+}
+```
+
+`request()` / `MPGRequest` routes one action. Use `open_settings()` / `MPGOpenSettings` to manage existing access. Poll `status()` / `MPGReadStatus` without blocking the main thread while the state is `requesting` (OS operation) or `guiding` (panel). Recheck when the app regains focus. A request may time out after three minutes. Dismissing a panel cannot cancel an OS prompt.
+
+| State | Meaning |
+|---|---|
+| `required` | No confirmed grant. Offer an explicit request. |
+| `granted` | The requested scope was confirmed. |
+| `limited` | Partial access, such as selected photos or write-only calendars when full access was requested. |
+| `denied` / `restricted` | The user declined or system policy restricts access. Avoid repeated prompts. |
+| `manual` | No generic result. Verify using the real operation in the host. |
+| `unsupported` | Unavailable on this platform or OS version. |
+
+### Drag guidance
+
+| Permission | Cargo feature | Verification |
+|---|---|---|
+| `ScreenRecording` | Default | CoreGraphics screen capture preflight |
+| `Accessibility` | `accessibility` | ApplicationServices trust check |
+| `InputMonitoring` | `settings` | CoreGraphics event listening preflight |
+| `FullDiskAccess` | `settings` | Manual only. The panel closes on dismissal or timeout. |
+
+No private database or protected file is read to guess Full Disk Access. Test from an installed app such as `/Applications/MyApp.app`. Dragging a build from Documents can result in an unrelated file-access prompt. Documents access is not a prerequisite for screen recording.
+
+### System prompts
+
+Run from a bundled app with a bundle identifier. Put a meaningful, localized purpose string for each applicable key in the host’s Info.plist. Missing required strings return `MissingUsageDescription` before launching the prompt. The host supplies signing, sandbox entitlements, hardware and service capabilities. An OS prompt is not guaranteed after a prior decision.
+
+| Permission | Cargo feature | Framework | Info.plist |
+|---|---|---|---|
+| `Camera` | `camera` | AVFoundation | `NSCameraUsageDescription` |
+| `Microphone` | `microphone` | AVFoundation | `NSMicrophoneUsageDescription` |
+| `Contacts` | `contacts` | Contacts | `NSContactsUsageDescription` |
+| `Photos` / `PhotosAddOnly` | `photos` | Photos (11+) | `NSPhotoLibraryUsageDescription` / `NSPhotoLibraryAddUsageDescription` |
+| `Calendars` / `CalendarsWriteOnly` | `calendars` | EventKit | `NSCalendarsFullAccessUsageDescription` / `NSCalendarsWriteOnlyUsageDescription` (14+) |
+| `Reminders` | `reminders` | EventKit | `NSRemindersFullAccessUsageDescription` (14+) |
+| `SpeechRecognition` | `speech-recognition` | Speech | `NSSpeechRecognitionUsageDescription` |
+| `Location` | `location` | CoreLocation (11+) | `NSLocationUsageDescription` |
+| `Bluetooth` | `bluetooth` | CoreBluetooth | `NSBluetoothAlwaysUsageDescription` |
+| `Notifications` | `notifications` | UserNotifications | — |
+| `Focus` | `focus` | Intents (12+) | `NSFocusStatusUsageDescription` |
+| `MediaLibrary` | `media-library` | StoreKit (11+) | `NSAppleMusicUsageDescription` |
+| `PersonalVoice` | `personal-voice` | AVFAudio (14+) | — |
+
+On macOS 13 and earlier use `NSCalendarsUsageDescription` and `NSRemindersUsageDescription`. Write-only calendar requests return `unsupported` there. Notification checks are asynchronous too. Poll until the result settles. Bluetooth initializes a manager without scanning. Location requests permission without starting location updates.
+
+### Host-specific access and Settings shortcuts
+
+Enable `settings`. The following entries open Settings for review and report `manual`. Exact pane URLs vary by macOS version. If a link opens the parent page, navigate to the category there. The host must perform the actual user-initiated operation to trigger any first-use prompt.
+
+- `FilesAndFolders`, `Documents`, `Desktop`, `Downloads`, `NetworkVolumes`, `RemovableVolumes` share the Files and Folders pane. Use the file picker or access the specific file the user requested. The library never enumerates personal folders.
+- `LocalNetwork` requires a real network operation. Configure `NSLocalNetworkUsageDescription` and Bonjour service types where applicable. `SystemAudio` needs the host’s audio capture API. Neither follows from screen recording.
+- `Automation` opens the overview. To request Apple Events consent for one running target, call `automation_access(bundle_id, event_class, event_id, ask)` / `MPGAutomationAccess` on a **worker thread**. Use trusted, host-defined identifiers and exact four-byte codes. Pass `false` to check and `true` only after a user action. Supply `NSAppleEventsUsageDescription` and the applicable entitlements. The library does not launch targets or send events.
+- `HomeKit`, `Motion`, `Passkeys`, `RemoteDesktop`, `Pasteboard`, `AppData`, `AppManagement`, `DeveloperTools`, `SensitiveContent`, `LoginItems` and `PrivacySecurity` are navigation shortcuts. Specialized services, per-resource permissions and managed policies remain the host’s responsibility.
+
+See [Apple’s privacy controls](https://support.apple.com/guide/mac-help/mchl211c911f/mac), [local network privacy](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy) and [EventKit changes](https://developer.apple.com/documentation/technotes/tn3153-adopting-api-changes-for-eventkit-in-ios-macos-and-watchos).
 
 ## Language support on `main`
 
@@ -86,13 +166,15 @@ fn screen_recording(open: bool) -> Result<&'static str, Error> {
 
 ### AppKit without Rust
 
-Compile `native/PermissionGuide.m` with ARC and import `native/PermissionGuide.h`. Link AppKit, CoreGraphics, Foundation and QuartzCore. All translations are embedded. To enable Accessibility, define `MPG_ACCESSIBILITY=1` and link ApplicationServices.
+Keep `native/PermissionRequests.inc` beside the implementation. Compile `native/PermissionGuide.m` with ARC and import `native/PermissionGuide.h`. Link AppKit, CoreGraphics, Foundation and QuartzCore. All translations are embedded. To enable Accessibility, define `MPG_ACCESSIBILITY=1` and link ApplicationServices.
+
+Define matching macros for both the app and the implementation. For example, define `MPG_CAMERA=1`, link AVFoundation and call `MPGRequest(MPGCamera)`. Other macros use the Cargo feature name in uppercase with hyphens replaced by underscores and an `MPG_` prefix. `MPG_SETTINGS=1` needs CoreServices. For `MPG_ALL_PERMISSIONS=1` link every framework in the table plus CoreServices and ApplicationServices.
 
 On the main thread, call `MPGOpenSettings(MPGScreenRecording)` from your button handler. Check for `MPGReadStatus(MPGScreenRecording) == MPGGranted` when your app becomes active again.
 
 ### React
 
-Provide a stable `PermissionAdapter` from your host. Its `status()` and `openSettings()` methods return promises for `required`, `guiding`, `granted` or `unsupported`. Reject on errors. Passing `null` hides the row.
+Provide a stable `PermissionAdapter` from your host. Map `status()`, `request()` and `openSettings()` to the native check, request and settings methods. Resolve each promise with the status string and reject errors. Omitting `request` preserves the original Settings-only action. Passing `null` hides the row.
 
 ```tsx
 import { PermissionRow, usePermissionGuide, type PermissionAdapter } from 'mac-permission-guide-react'
@@ -103,9 +185,9 @@ function RecordingAccess({ adapter }: { adapter: PermissionAdapter | null }) {
 }
 ```
 
-The default label is Screen Recording. Use `permission="accessibility"` with an Accessibility adapter. This prop selects the label only. The adapter determines the permission. A custom `label` takes precedence. Setting `locale="ja"` overrides the React row only.
+The default label is Screen Recording. For a camera adapter, use `<PermissionRow guide={cameraGuide} permission="camera" />`. Names match the Rust variants with a lowercase initial. Use `permission="accessibility"` with an Accessibility adapter. This prop selects the label only. The adapter determines the permission. A custom `label` takes precedence. Setting `locale="ja"` overrides the React row only.
 
-The hook refreshes on focus and every 1.5 seconds while guiding. Check `guide.status === 'granted'` before using the feature. A failed check gives `unknown`. Retry with `guide.refresh()`. Use `guide.failed` to handle a failed open request.
+The hook refreshes on focus and every 1.5 seconds while guiding or 0.5 seconds while waiting for the OS. Check `guide.status === 'granted'` before using the feature. A failed check gives `unknown`. Retry with `guide.refresh()`. Use `guide.failed` to handle a failed open request.
 
 Customize with `icon`, `actionIcon`, `className` and the CSS variables `--mpg-surface`, `--mpg-accent`, `--mpg-text`, `--mpg-secondary` and `--mpg-success`.
 

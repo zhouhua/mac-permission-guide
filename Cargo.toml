@@ -4,13 +4,44 @@ version = "0.1.0"
 edition = "2021"
 license = "MIT"
 repository = "https://github.com/zhouhua/mac-permission-guide"
-description = "Native AppKit drag guidance for macOS screen recording and optional accessibility permissions"
+description = "Native macOS permission requests and AppKit guidance for System Settings"
 readme = "README.md"
 include = ["/src/**", "/native/**", "/examples/**", "/build.rs", "/LICENSE", "/README.md", "/README.zh-CN.md", "/Cargo.lock"]
 links = "mac_permission_guide"
 
 [features]
 accessibility = []
+settings = []
+camera = []
+microphone = []
+contacts = []
+photos = []
+calendars = []
+reminders = []
+speech-recognition = []
+location = []
+bluetooth = []
+notifications = []
+focus = []
+media-library = []
+personal-voice = []
+all-permissions = [
+    "accessibility",
+    "settings",
+    "camera",
+    "microphone",
+    "contacts",
+    "photos",
+    "calendars",
+    "reminders",
+    "speech-recognition",
+    "location",
+    "bluetooth",
+    "notifications",
+    "focus",
+    "media-library",
+    "personal-voice",
+]
 
 [build-dependencies]
 cc = "1"

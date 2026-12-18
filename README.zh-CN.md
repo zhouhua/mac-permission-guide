@@ -6,7 +6,7 @@
 
 让用户在 macOS 系统设置中快速找到你的应用。用户点击按钮后，AppKit 浮条会跟随设置窗口。用户将浮条里的应用图标拖进列表，亲自打开开关。**只有系统检测结果才能确认授权生效。**
 
-默认支持屏幕录制，辅助功能可按需开启。原生浮条可以独立使用，无需 Tauri 或 React。
+默认只编译屏幕录制。[按需申请权限](#按需申请权限)列出了系统弹窗、拖动引导和需宿主配合的入口。原生浮条可以独立使用，无需 Tauri 或 React。
 
 ## 系统设置中的引导
 
@@ -44,6 +44,86 @@
 [![网页模拟中，星图图标正悬停在屏幕录制列表上方，绿色加号表示可以松开](./docs/screenshots/drag-demo.webp)](https://zhouhua.site/projects/mac-permission-guide)
 
 </details>
+
+## 按需申请权限
+
+`main` 分支有 39 个入口，包含不同访问范围和系统设置快捷入口。已发布的 v0.1.0 仅支持屏幕录制和可选的辅助功能。macOS 没有统一授予全部权限的接口。
+
+```toml
+[dependencies]
+mac-permission-guide = { path = "../mac-permission-guide", features = ["camera", "microphone", "settings"] }
+```
+
+建议只编译应用实际需要的功能。把上面的特性列表替换为 `["all-permissions"]` 可编译全部入口。安装、启动和枚举权限时都不会批量申请。
+
+```rust
+use mac_permission_guide::{Error, Permission, Status};
+
+// 仅在用户点击摄像头按钮时，在 AppKit 主线程执行
+fn on_camera_click() -> Result<Status, Error> {
+    Permission::Camera.request()
+}
+
+// 等待期间，通过主线程定时器复查
+fn check_camera() -> Result<Status, Error> {
+    Permission::Camera.status()
+}
+```
+
+调用 `request()` / `MPGRequest` 发起单项申请，调用 `open_settings()` / `MPGOpenSettings` 管理已有授权。返回 `requesting` 表示正在等待系统响应，`guiding` 表示浮条正在引导。此时请用定时器调用 `status()` / `MPGReadStatus`，不要阻塞主线程。应用重新获得焦点时也应复查。请求等待约三分钟后可能超时，关闭浮条不会取消系统弹窗。
+
+| 状态 | 如何处理 |
+|---|---|
+| `required` | 尚未确认授权，可提供申请按钮。 |
+| `granted` | 已确认所请求范围的访问权限。 |
+| `limited` | 只有部分权限，例如仅可访问选中的照片，或申请日历完整访问后仅获写入权限。 |
+| `denied` / `restricted` | 用户拒绝或系统策略限制，避免反复弹窗。 |
+| `manual` | 没有通用检测结果，需由宿主通过实际业务操作确认。 |
+| `unsupported` | 当前平台或系统版本不支持。 |
+
+### 拖动浮条
+
+| 权限 | Cargo 特性 | 检测方式 |
+|---|---|---|
+| 屏幕录制 `ScreenRecording` | 默认 | CoreGraphics 录屏预检 |
+| 辅助功能 `Accessibility` | `accessibility` | ApplicationServices 信任检查 |
+| 输入监控 `InputMonitoring` | `settings` | CoreGraphics 输入事件监听预检 |
+| 完全磁盘访问 `FullDiskAccess` | `settings` | 需手动确认。浮条可手动关闭，也会超时关闭。 |
+
+组件不会读取隐私数据库或试探受保护文件来猜测完全磁盘访问状态。建议从“应用程序”目录运行打包好的应用。从“文稿”目录拖动测试构建可能引发单独的文件访问提示，屏幕录制不要求先授权文稿访问。
+
+### 系统弹窗
+
+请使用有 Bundle ID 的 `.app`。在宿主的 Info.plist 中为对应键填写具体的用途说明，并按需本地化。缺少需要的说明时，请求会在调用弹窗前返回 `MissingUsageDescription`。签名、沙盒授权、硬件与服务能力由宿主负责。用户已经做过选择后，系统可能不会再次弹窗。
+
+| 权限 | Cargo 特性 | 框架 | Info.plist |
+|---|---|---|---|
+| 摄像头 `Camera` | `camera` | AVFoundation | `NSCameraUsageDescription` |
+| 麦克风 `Microphone` | `microphone` | AVFoundation | `NSMicrophoneUsageDescription` |
+| 联系人 `Contacts` | `contacts` | Contacts | `NSContactsUsageDescription` |
+| 照片读写 / 仅添加 `Photos` / `PhotosAddOnly` | `photos` | Photos (11+) | `NSPhotoLibraryUsageDescription` / `NSPhotoLibraryAddUsageDescription` |
+| 日历完整访问 / 仅写 `Calendars` / `CalendarsWriteOnly` | `calendars` | EventKit | `NSCalendarsFullAccessUsageDescription` / `NSCalendarsWriteOnlyUsageDescription` (14+) |
+| 提醒事项 `Reminders` | `reminders` | EventKit | `NSRemindersFullAccessUsageDescription` (14+) |
+| 语音识别 `SpeechRecognition` | `speech-recognition` | Speech | `NSSpeechRecognitionUsageDescription` |
+| 定位服务 `Location` | `location` | CoreLocation (11+) | `NSLocationUsageDescription` |
+| 蓝牙 `Bluetooth` | `bluetooth` | CoreBluetooth | `NSBluetoothAlwaysUsageDescription` |
+| 通知 `Notifications` | `notifications` | UserNotifications | — |
+| 专注模式状态 `Focus` | `focus` | Intents (12+) | `NSFocusStatusUsageDescription` |
+| 媒体与 Apple Music `MediaLibrary` | `media-library` | StoreKit (11+) | `NSAppleMusicUsageDescription` |
+| 个人声音 `PersonalVoice` | `personal-voice` | AVFAudio (14+) | — |
+
+macOS 13 及更早版本使用 `NSCalendarsUsageDescription` 和 `NSRemindersUsageDescription`，仅写日历会返回 `unsupported`。通知的状态查询也是异步的，需要轮询到结果返回。蓝牙只初始化管理器，不扫描设备。定位只发起授权请求，不开始采集位置。
+
+### 宿主触发的访问与设置快捷入口
+
+启用 `settings` 后，下列入口会打开相应设置并返回 `manual`。各版 macOS 的设置链接存在差异，若只打开上级页面，请在其中选择对应分类。需要首次使用才会弹窗的权限，应由宿主在用户操作时触发真实功能。
+
+- `FilesAndFolders`、`Documents`、`Desktop`、`Downloads`、`NetworkVolumes`、`RemovableVolumes` 共用“文件和文件夹”页面。请用文件选择器，或访问用户要求打开的具体文件。组件不会遍历私人目录。
+- `LocalNetwork` 需要真实的本地网络操作。按需配置 `NSLocalNetworkUsageDescription` 和 Bonjour 服务类型。`SystemAudio` 需要宿主使用系统音频采集接口。这两项都不能根据屏幕录制权限推断。
+- `Automation` 打开自动化列表。要申请针对某个已运行应用的 Apple 事件权限，请在**工作线程**调用 `automation_access(bundle_id, event_class, event_id, ask)` / `MPGAutomationAccess`。目标和四字节事件代码应由宿主指定。传 `false` 仅检查，用户主动操作后才传 `true`。配置 `NSAppleEventsUsageDescription` 及相应的签名权限。组件不会启动目标应用或发送事件。
+- `HomeKit`、`Motion`、`Passkeys`、`RemoteDesktop`、`Pasteboard`、`AppData`、`AppManagement`、`DeveloperTools`、`SensitiveContent`、`LoginItems` 和 `PrivacySecurity` 提供设置入口。具体服务的初始化、按资源授权及受管理的策略仍由宿主处理。
+
+参考 Apple 的[隐私与安全设置](https://support.apple.com/zh-cn/guide/mac-help/mchl211c911f/mac)、[本地网络隐私说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)和 [EventKit 变更](https://developer.apple.com/documentation/technotes/tn3153-adopting-api-changes-for-eventkit-in-ios-macos-and-watchos)。
 
 ## main 分支的语言支持
 
@@ -86,13 +166,15 @@ fn screen_recording(open: bool) -> Result<&'static str, Error> {
 
 ### 直接接入 AppKit
 
-用 ARC 编译 `native/PermissionGuide.m`，导入 `native/PermissionGuide.h`，链接 AppKit、CoreGraphics、Foundation 和 QuartzCore。翻译已内置，无需单独复制语言资源。启用辅助功能需定义 `MPG_ACCESSIBILITY=1` 并链接 ApplicationServices。
+把 `native/PermissionRequests.inc` 放在实现文件旁，用 ARC 编译 `native/PermissionGuide.m`，导入 `native/PermissionGuide.h`，链接 AppKit、CoreGraphics、Foundation 和 QuartzCore。翻译已内置，无需单独复制语言资源。启用辅助功能需定义 `MPG_ACCESSIBILITY=1` 并链接 ApplicationServices。
+
+在应用和组件中使用同一组预处理器宏。例如 `MPG_CAMERA=1` 链接 AVFoundation 后可调用 `MPGRequest(MPGCamera)`。其余宏名将 Cargo 特性转成大写、连字符替换为下划线并加上 `MPG_` 前缀。`MPG_SETTINGS=1` 还需链接 CoreServices。使用 `MPG_ALL_PERMISSIONS=1` 时链接上表所有框架、CoreServices 和 ApplicationServices。
 
 在主线程的按钮回调中调用 `MPGOpenSettings(MPGScreenRecording)`。应用再次激活时，检查 `MPGReadStatus(MPGScreenRecording) == MPGGranted`。
 
 ### React
 
-宿主提供一个引用稳定的 `PermissionAdapter` 对象。它的 `status()` 和 `openSettings()` 方法返回 Promise，成功时返回 `required`、`guiding`、`granted` 或 `unsupported`，失败时拒绝 Promise。传入 `null` 会隐藏入口。
+宿主提供引用稳定的 `PermissionAdapter`。将 `status()`、`request()`、`openSettings()` 分别映射到原生查询、申请和打开设置方法，返回对应状态字符串的 Promise，出错时拒绝 Promise。省略 `request` 会沿用旧版的设置跳转。传入 `null` 隐藏权限行。
 
 ```tsx
 import { PermissionRow, usePermissionGuide, type PermissionAdapter } from 'mac-permission-guide-react'
@@ -103,9 +185,9 @@ function RecordingAccess({ adapter }: { adapter: PermissionAdapter | null }) {
 }
 ```
 
-默认标题为“屏幕录制权限”。接入辅助功能时，传入相应的适配器并设置 `permission="accessibility"`。该属性只选择标题，实际操作哪项权限由适配器决定。自定义 `label` 优先于内置标题。`locale="ja"` 仅将 React 权限行切换为日语。
+默认标题为“屏幕录制权限”。摄像头示例为 `<PermissionRow guide={cameraGuide} permission="camera" />`，其中 `cameraGuide` 绑定摄像头适配器。权限名称使用 Rust 枚举名首字母小写的形式。接入辅助功能时，传入相应的适配器并设置 `permission="accessibility"`。该属性只选择标题，实际操作哪项权限由适配器决定。自定义 `label` 优先于内置标题。`locale="ja"` 仅将 React 权限行切换为日语。
 
-窗口重新获得焦点时组件会刷新状态，引导中每 1.5 秒检查一次。使用相应功能前，请确认 `guide.status === 'granted'`。检测失败时状态为 `unknown`，可用 `guide.refresh()` 重试。打开设置失败时可通过 `guide.failed` 提示用户。
+窗口重新获得焦点时组件会刷新状态，引导中每 1.5 秒检查一次，等待系统响应时每 0.5 秒检查一次。使用相应功能前，请确认 `guide.status === 'granted'`。检测失败时状态为 `unknown`，可用 `guide.refresh()` 重试。打开设置失败时可通过 `guide.failed` 提示用户。
 
 可传入 `icon`、`actionIcon` 和 `className`，并用 `--mpg-surface`、`--mpg-accent`、`--mpg-text`、`--mpg-secondary` 和 `--mpg-success` 覆盖颜色。
 

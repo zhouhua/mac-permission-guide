@@ -1,7 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { createPermissionController, type PermissionAdapter } from './controller.js'
 import { messages, useLocale } from './locale.js'
+import { feedback, labels, type PermissionKind } from './permissions.js'
 import './permission.css'
+
+export type { PermissionKind } from './permissions.js'
 
 export type { PermissionAdapter, PermissionStatus } from './controller.js'
 
@@ -28,7 +31,7 @@ type Props = {
   /** Optional language tag, e.g. zh-TW. Defaults to the WebView's language preferences. */
   locale?: string
   /** Selects the label only. The adapter determines which permission is requested. */
-  permission?: 'screenRecording' | 'accessibility'
+  permission?: PermissionKind
   icon?: ReactNode
   actionIcon?: ReactNode
   className?: string
@@ -39,10 +42,15 @@ export function PermissionRow({
   const language = useLocale(locale)
   if (guide.status === 'unsupported') return null
   const text = messages[language]
-  const title = label ?? text[permission]
+  const title = label ?? (permission === 'screenRecording' || permission === 'accessibility'
+    ? text[permission] : labels[permission][language])
   const granted = guide.status === 'granted'
-  const state = granted ? text.granted : guide.status === 'unknown' ? text.unknown : text.required
-  const action = granted ? text.manage : text.grant
+  const status = guide.status === 'guiding' ? 'required' : guide.status
+  const state = status === 'unknown' || status === 'required' || status === 'granted'
+    ? text[status] : feedback[status][language]
+  const action = granted ? text.manage
+    : status === 'unknown' || status === 'required' || status === 'requesting'
+      ? text.grant : feedback.settings[language]
   return (
     <div lang={language} className={'mpg-row ' + className}>
       {icon}
@@ -54,7 +62,7 @@ export function PermissionRow({
         type="button"
         className="mpg-action"
         aria-label={title + ' · ' + action}
-        disabled={guide.opening}
+        disabled={guide.opening || status === 'requesting'}
         onClick={guide.open}
       >
         {action}
