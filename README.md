@@ -8,9 +8,17 @@
 | AppKit | 直接编译 native/PermissionGuide.m，开启 ARC，导入同目录头文件，链接 AppKit、CoreGraphics、Foundation 和 QuartzCore |
 | React | 引入 react/index.tsx 或仅使用 usePermissionGuide。由宿主提供两个异步操作，不直接访问系统 API |
 
+## 安装
+
+[交互演示](https://zhouhua.site/projects/mac-permission-guide) · [Rust 包](https://crates.io/crates/mac-permission-guide) · [React 包](https://www.npmjs.com/package/mac-permission-guide-react)
+
+在 Rust 应用中运行 `cargo add mac-permission-guide@0.1.0`。需要辅助功能时追加 `--features accessibility`。
+
+使用 React 的宿主可在前端工程运行 `npm install mac-permission-guide-react@0.1.0`。宿主仍需提供原生接口。
+
 ## 本地试用
 
-当前按源码或本地压缩包接入。Rust 和 React 分别打包，可单独使用。MIT 许可见 LICENSE。完整仓库中的测试与示例命令在仓库根目录执行。
+也可按源码或本地压缩包接入。Rust 和 React 分别打包，可单独使用。MIT 许可见 LICENSE。完整仓库中的测试与示例命令在仓库根目录执行。
 
 在安装 Xcode 的 Mac 上执行 `cargo run --locked --example status`，仅读取当前进程的屏幕录制状态。要体验拖动，请在有事件循环的 .app 中接入下面的按钮处理逻辑。命令行进程的状态不能代表目标应用。
 
