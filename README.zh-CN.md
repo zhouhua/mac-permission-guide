@@ -2,11 +2,31 @@
 
 [English](./README.md) · **简体中文**
 
-[交互演示](https://zhouhua.site/projects/mac-permission-guide) · [crates.io](https://crates.io/crates/mac-permission-guide) · [npm](https://www.npmjs.com/package/mac-permission-guide-react) · [MIT 许可](./LICENSE)
+[博客首页](https://zhouhua.site/) · [交互演示](https://zhouhua.site/projects/mac-permission-guide) · [接入指南](https://zhouhua.site/projects/mac-permission-guide#usage) · [crates.io](https://crates.io/crates/mac-permission-guide) · [npm](https://www.npmjs.com/package/mac-permission-guide-react) · [MIT 许可](./LICENSE)
 
 让用户在 macOS 系统设置中快速找到你的应用。用户点击按钮后，AppKit 浮条会跟随设置窗口。用户将浮条里的应用图标拖进列表，亲自打开开关。**只有系统检测结果才能确认授权生效。**
 
 默认支持屏幕录制，辅助功能可按需开启。原生浮条可以独立使用，无需 Tauri 或 React。
+
+## 原生浮条截图
+
+下面两张截图来自运行当前源码的 macOS 示例应用“星图”。接入后，左侧会显示你自己应用的图标和名称。
+
+**屏幕录制 · 浅色模式**
+
+<img src="./docs/screenshots/recording-zh.png" width="442" alt="星图的屏幕录制浮条，左侧是可拖动的应用图标，右侧提供在访达中显示应用的入口">
+
+**辅助功能 · 深色模式**
+
+<img src="./docs/screenshots/accessibility-zh.png" width="442" alt="星图的辅助功能浮条，提示将图标拖入列表并打开对应开关">
+
+## 在博客里试试拖放
+
+下图截自[博客交互演示](https://zhouhua.site/projects/mac-permission-guide)。把图标拖到蓝色高亮的列表里，松开后再打开应用旁的开关。整个演示在网页内完成，不会更改系统权限。
+
+[![网页模拟中，星图图标正悬停在屏幕录制列表上方，绿色加号表示可以松开](./docs/screenshots/drag-demo.webp)](https://zhouhua.site/projects/mac-permission-guide)
+
+[查看 Rust、Tauri 2 + React 和 AppKit 接入示例 →](https://zhouhua.site/projects/mac-permission-guide#usage)
 
 ## main 分支的语言支持
 

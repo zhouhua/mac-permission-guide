@@ -2,11 +2,31 @@
 
 **English** · [简体中文](./README.zh-CN.md)
 
-[Interactive demo](https://zhouhua.site/projects/mac-permission-guide) · [crates.io](https://crates.io/crates/mac-permission-guide) · [npm](https://www.npmjs.com/package/mac-permission-guide-react) · [MIT](./LICENSE)
+[Blog](https://zhouhua.site/) · [Interactive demo](https://zhouhua.site/projects/mac-permission-guide) · [Integration guide](https://zhouhua.site/projects/mac-permission-guide#usage) · [crates.io](https://crates.io/crates/mac-permission-guide) · [npm](https://www.npmjs.com/package/mac-permission-guide-react) · [MIT](./LICENSE)
 
 Help people find your macOS app in System Settings. When they click a button, a floating AppKit panel follows the settings window. They drag your app’s icon into the list and turn on the switch themselves. **Only macOS can confirm that access is granted.**
 
 Screen Recording works by default. Accessibility is opt-in. The native panel works without Tauri or React.
+
+## Native panel screenshots
+
+These macOS screenshots show a sample app called Atlas running the current source. Your app supplies the icon and name on the left.
+
+**Screen Recording · Light Mode**
+
+<img src="./docs/screenshots/recording-en.png" width="442" alt="Atlas screen recording panel with a draggable app icon and a Reveal in Finder button">
+
+**Accessibility · Dark Mode**
+
+<img src="./docs/screenshots/accessibility-en.png" width="442" alt="Atlas accessibility panel prompting the user to drag the app into the list and enable it">
+
+## Try drag and drop
+
+The [interactive demo](https://zhouhua.site/projects/mac-permission-guide) below simulates System Settings in a browser. Drop the icon into the highlighted list, then turn on the switch next to the app. The demo leaves your Mac’s permissions unchanged.
+
+[![Browser demo in Chinese showing the app icon over the highlighted Screen Recording list with a green plus sign](./docs/screenshots/drag-demo.webp)](https://zhouhua.site/projects/mac-permission-guide)
+
+[See Rust, Tauri 2 + React and AppKit examples on the blog (Chinese) →](https://zhouhua.site/projects/mac-permission-guide#usage)
 
 ## Language support on `main`
 
