@@ -1,8 +1,8 @@
 # mac-permission-guide
 
-**English** · [简体中文](./README.zh-CN.md)
+**English** · [简体中文](https://github.com/zhouhua/mac-permission-guide/blob/main/README.zh-CN.md)
 
-[Interactive demo](https://zhouhua.site/projects/mac-permission-guide) · [Integration guide](https://zhouhua.site/projects/mac-permission-guide#usage) · [crates.io](https://crates.io/crates/mac-permission-guide) · [npm](https://www.npmjs.com/package/mac-permission-guide-react) · [MIT](./LICENSE)
+[Interactive demo](https://zhouhua.site/projects/mac-permission-guide) · [Integration guide](https://zhouhua.site/projects/mac-permission-guide#usage) · [crates.io](https://crates.io/crates/mac-permission-guide) · [npm](https://www.npmjs.com/package/mac-permission-guide-react) · [MIT](https://github.com/zhouhua/mac-permission-guide/blob/main/LICENSE)
 
 Help people find your macOS app in System Settings. When they click a button, a floating AppKit panel follows the settings window. They drag your app’s icon into the list and turn on the switch themselves. **Only macOS can confirm that access is granted.**
 
@@ -10,14 +10,14 @@ Help people find your macOS app in System Settings. When they click a button, a 
 
 This screenshot shows the real macOS System Settings window and the native panel in Chinese. Drag the sample app’s icon from the panel at the bottom right into the list above it, then turn on its switch. The Apple Account and the names and icons of existing apps are masked for privacy.
 
-![Screen and System Audio Recording in macOS with the native drag panel below the right edge of the window](./docs/screenshots/settings-recording.webp)
+![Screen and System Audio Recording in macOS with the native drag panel below the right edge of the window](https://raw.githubusercontent.com/zhouhua/mac-permission-guide/main/docs/screenshots/settings-recording.webp)
 
 [Try drag and drop in the browser](https://zhouhua.site/projects/mac-permission-guide) · [Read the integration guide (Chinese)](https://zhouhua.site/projects/mac-permission-guide#usage)
 
 <details>
 <summary>See the Accessibility panel with System Settings</summary>
 
-![macOS System Settings with the native Accessibility panel beneath the list of apps](./docs/screenshots/settings-accessibility.webp)
+![macOS System Settings with the native Accessibility panel beneath the list of apps](https://raw.githubusercontent.com/zhouhua/mac-permission-guide/main/docs/screenshots/settings-accessibility.webp)
 
 </details>
 
@@ -28,24 +28,24 @@ The sample app is called Atlas. Your app supplies the icon and name on the left.
 
 **Screen Recording · Light Mode**
 
-<img src="./docs/screenshots/recording-en.png" width="442" alt="Atlas screen recording panel with a draggable app icon and a Reveal in Finder button">
+<img src="https://raw.githubusercontent.com/zhouhua/mac-permission-guide/main/docs/screenshots/recording-en.png" width="442" alt="Atlas screen recording panel with a draggable app icon and a Reveal in Finder button">
 
 **Accessibility · Dark Mode**
 
-<img src="./docs/screenshots/accessibility-en.png" width="442" alt="Atlas accessibility panel prompting the user to drag the app into the list and enable it">
+<img src="https://raw.githubusercontent.com/zhouhua/mac-permission-guide/main/docs/screenshots/accessibility-en.png" width="442" alt="Atlas accessibility panel prompting the user to drag the app into the list and enable it">
 
 </details>
 
 <details>
 <summary>See the browser simulation on the blog</summary>
 
-[![Browser demo in Chinese showing the app icon over the highlighted Screen Recording list with a green plus sign](./docs/screenshots/drag-demo.webp)](https://zhouhua.site/projects/mac-permission-guide)
+[![Browser demo in Chinese showing the app icon over the highlighted Screen Recording list with a green plus sign](https://raw.githubusercontent.com/zhouhua/mac-permission-guide/main/docs/screenshots/drag-demo.webp)](https://zhouhua.site/projects/mac-permission-guide)
 
 </details>
 
 ## Drag guidance only
 
-The current source supports four settings lists that accept app bundles. The native panel works without Tauri or React.
+The guide supports four settings lists that accept app bundles. The native panel works without Tauri or React.
 
 | Permission | Rust variant | Cargo feature | AppKit macro | React label |
 |---|---|---|---|---|
@@ -56,28 +56,28 @@ The current source supports four settings lists that accept app bundles. The nat
 
 The first three have system checks that close the panel once access is confirmed. For Full Disk Access, the user closes the panel or it times out. The result returns to `manual`. Verify the intended operation in the host. Neither dropping the app nor closing the panel proves access.
 
-**Version note** The published v0.1.0 supports only Screen Recording and optional Accessibility. Use the current source for Input Monitoring and Full Disk Access. When migrating from the broader development branch, replace `settings` or `all-permissions` with the individual features above and call `open_settings()` / `MPGOpenSettings`. The React adapter only needs a status check and a Settings action.
+## Language support
 
-## Language support on `main`
-
-The source on this branch supports Simplified Chinese, Traditional Chinese, English, Japanese, Korean, French, German and Spanish. **These changes are not in the published [v0.1.0](https://github.com/zhouhua/mac-permission-guide/tree/v0.1.0).**
+The guide supports Simplified Chinese, Traditional Chinese, English, Japanese, Korean, French, German and Spanish.
 
 - AppKit reads `NSLocale.preferredLanguages` whenever it creates a panel. The host supplies its own app name and icon.
 - React follows the WebView’s `navigator.languages` and responds to `languagechange`. If the WebView uses a different language from macOS, pass the host’s preferred language tag as `locale`.
 - Both use the first supported preference and fall back to English. Chinese script tags take priority over the region. For example, `zh-TW` selects Traditional Chinese and `zh-Hans-HK` selects Simplified Chinese.
 - Only UI text changes. The status values used across the native bridge stay the same.
 
-## Try the current source
+## Installation
 
-Clone this repository next to your app. In the Rust project, add the local dependency, adjusting the path if necessary.
+Screen Recording is enabled by default. Select the other features your Rust app needs.
 
-```toml
-[dependencies.mac-permission-guide]
-path = "../mac-permission-guide"
-features = ["accessibility", "input-monitoring", "full-disk-access"]
+```sh
+cargo add mac-permission-guide --features accessibility,input-monitoring,full-disk-access
 ```
 
-For the optional React adapter, run `npm ci && npm pack` in this repository with Node.js 22.12+ and install the resulting local `.tgz` in your React 18+ app. The ESM entry imports CSS.
+For Screen Recording alone, run `cargo add mac-permission-guide`. React 18+ apps can also install the optional adapter. Its ESM entry imports CSS.
+
+```sh
+npm install mac-permission-guide-react
+```
 
 ### Rust
 
@@ -94,7 +94,6 @@ fn screen_recording(open: bool) -> Result<&'static str, Error> {
 ```
 
 - `status()` checks without opening Settings. `dismiss()` ends the guide and leaves the system permission unchanged.
-- Remove any unused features. Omit `features` for Screen Recording alone.
 - A packaged `.app` with an active event loop provides the draggable file. Outside an app bundle, `open_settings()` returns `InvalidHost` without opening Settings or requesting permission. Run from Applications to avoid unrelated file-access prompts when dragging builds from Documents.
 - Calls from a background thread on macOS return `WrongThread`. Other platforms return `unsupported`. Restrict IPC to trusted windows and built-in permissions. Never accept arbitrary app paths or Settings URLs from the frontend.
 
@@ -122,15 +121,6 @@ The default label is Screen Recording. Use `permission="accessibility"` with an 
 The hook refreshes on focus and every 1.5 seconds while guiding. Check `guide.status === 'granted'` for detectable permissions. Verify Full Disk Access in the host. A failed check gives `unknown`. Retry with `guide.refresh()`. Use `guide.failed` to handle a failed open request.
 
 Customize with `icon`, `actionIcon`, `className` and the CSS variables `--mpg-surface`, `--mpg-accent`, `--mpg-text`, `--mpg-secondary` and `--mpg-success`.
-
-## Published v0.1.0
-
-```sh
-cargo add mac-permission-guide@0.1.0
-npm install mac-permission-guide-react@0.1.0
-```
-
-Install only the parts you need. In this release the panel uses Simplified Chinese or English, and React requires both `locale` (`zh` or `en`) and `label`. For example, use `<PermissionRow guide={guide} locale="en" label="Screen Recording" />`.
 
 ## Verification
 
