@@ -8,9 +8,25 @@ Help people find your macOS app in System Settings. When they click a button, a 
 
 Screen Recording works by default. Accessibility is opt-in. The native panel works without Tauri or React.
 
-## Native panel screenshots
+## The guide in System Settings
 
-These macOS screenshots show a sample app called Atlas running the current source. Your app supplies the icon and name on the left.
+This screenshot shows the real macOS System Settings window and the native panel in Chinese. Drag the sample app’s icon from the panel at the bottom right into the list above it, then turn on its switch. The Apple Account and the names and icons of existing apps are masked for privacy.
+
+![Screen and System Audio Recording in macOS with the native drag panel below the right edge of the window](./docs/screenshots/settings-recording.webp)
+
+[Try drag and drop in the browser](https://zhouhua.site/projects/mac-permission-guide) · [Read the integration guide (Chinese)](https://zhouhua.site/projects/mac-permission-guide#usage)
+
+<details>
+<summary>See the Accessibility panel with System Settings</summary>
+
+![macOS System Settings with the native Accessibility panel beneath the list of apps](./docs/screenshots/settings-accessibility.webp)
+
+</details>
+
+<details>
+<summary>See the English panels in Light and Dark Mode</summary>
+
+The sample app is called Atlas. Your app supplies the icon and name on the left.
 
 **Screen Recording · Light Mode**
 
@@ -20,13 +36,14 @@ These macOS screenshots show a sample app called Atlas running the current sourc
 
 <img src="./docs/screenshots/accessibility-en.png" width="442" alt="Atlas accessibility panel prompting the user to drag the app into the list and enable it">
 
-## Try drag and drop
+</details>
 
-The [interactive demo](https://zhouhua.site/projects/mac-permission-guide) below simulates System Settings in a browser. Drop the icon into the highlighted list, then turn on the switch next to the app. The demo leaves your Mac’s permissions unchanged.
+<details>
+<summary>See the browser simulation on the blog</summary>
 
 [![Browser demo in Chinese showing the app icon over the highlighted Screen Recording list with a green plus sign](./docs/screenshots/drag-demo.webp)](https://zhouhua.site/projects/mac-permission-guide)
 
-[See Rust, Tauri 2 + React and AppKit examples on the blog (Chinese) →](https://zhouhua.site/projects/mac-permission-guide#usage)
+</details>
 
 ## Language support on `main`
 

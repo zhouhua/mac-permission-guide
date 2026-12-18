@@ -8,9 +8,25 @@
 
 默认支持屏幕录制，辅助功能可按需开启。原生浮条可以独立使用，无需 Tauri 或 React。
 
-## 原生浮条截图
+## 系统设置中的引导
 
-下面两张截图来自运行当前源码的 macOS 示例应用“星图”。接入后，左侧会显示你自己应用的图标和名称。
+下图是 Mac 上的真实系统设置窗口和本库的原生浮条。将窗口右下方的「星图」图标拖到上方的应用列表中，再打开对应的开关。截图已遮挡 Apple 账户和列表中已有应用的名称与图标。
+
+![macOS 录屏与系统录音设置窗口，右下方紧贴着星图的屏幕录制权限引导浮条](./docs/screenshots/settings-recording.webp)
+
+[在博客里试试拖放](https://zhouhua.site/projects/mac-permission-guide) · [查看接入指南](https://zhouhua.site/projects/mac-permission-guide#usage)
+
+<details>
+<summary>查看辅助功能引导与系统设置窗口</summary>
+
+![macOS 设备控制和数据访问设置窗口下方的辅助功能权限引导浮条](./docs/screenshots/settings-accessibility.webp)
+
+</details>
+
+<details>
+<summary>查看原生浮条细节（浅色与深色模式）</summary>
+
+接入后，浮条左侧会显示你自己应用的图标和名称。
 
 **屏幕录制 · 浅色模式**
 
@@ -20,13 +36,14 @@
 
 <img src="./docs/screenshots/accessibility-zh.png" width="442" alt="星图的辅助功能浮条，提示将图标拖入列表并打开对应开关">
 
-## 在博客里试试拖放
+</details>
 
-下图截自[博客交互演示](https://zhouhua.site/projects/mac-permission-guide)。把图标拖到蓝色高亮的列表里，松开后再打开应用旁的开关。整个演示在网页内完成，不会更改系统权限。
+<details>
+<summary>查看博客交互演示截图（网页模拟）</summary>
 
 [![网页模拟中，星图图标正悬停在屏幕录制列表上方，绿色加号表示可以松开](./docs/screenshots/drag-demo.webp)](https://zhouhua.site/projects/mac-permission-guide)
 
-[查看 Rust、Tauri 2 + React 和 AppKit 接入示例 →](https://zhouhua.site/projects/mac-permission-guide#usage)
+</details>
 
 ## main 分支的语言支持
 
