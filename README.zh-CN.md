@@ -2,7 +2,7 @@
 
 [English](./README.md) · **简体中文**
 
-[博客首页](https://zhouhua.site/) · [交互演示](https://zhouhua.site/projects/mac-permission-guide) · [接入指南](https://zhouhua.site/projects/mac-permission-guide#usage) · [crates.io](https://crates.io/crates/mac-permission-guide) · [npm](https://www.npmjs.com/package/mac-permission-guide-react) · [MIT 许可](./LICENSE)
+[交互演示](https://zhouhua.site/projects/mac-permission-guide) · [接入指南](https://zhouhua.site/projects/mac-permission-guide#usage) · [crates.io](https://crates.io/crates/mac-permission-guide) · [npm](https://www.npmjs.com/package/mac-permission-guide-react) · [MIT 许可](./LICENSE)
 
 让用户在 macOS 系统设置中快速找到你的应用。用户点击按钮后，AppKit 浮条会跟随设置窗口。用户将浮条里的应用图标拖进列表，亲自打开开关。**只有系统检测结果才能确认授权生效。**
 
