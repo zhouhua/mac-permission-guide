@@ -30,16 +30,50 @@ static bool Granted(MPGPermission kind) {
     return false;
 }
 
-static NSString *Title(MPGPermission kind, BOOL cn) {
-    switch (kind) {
-    case MPGScreenRecording:
-        return cn ? @"开启屏幕录制权限" : @"Allow screen recording";
-#ifdef MPG_ACCESSIBILITY
-    case MPGAccessibility:
-        return cn ? @"开启辅助功能权限" : @"Allow accessibility access";
-#endif
+// Keep translations in the implementation so direct AppKit users need no resource bundle.
+typedef struct {
+    __unsafe_unretained NSString *locale;
+    __unsafe_unretained NSString *screen;
+    __unsafe_unretained NSString *accessibility;
+    __unsafe_unretained NSString *drag;
+    __unsafe_unretained NSString *instruction;
+    __unsafe_unretained NSString *finder;
+    __unsafe_unretained NSString *close;
+} MPGText;
+
+static const MPGText translations[] = {
+    { @"en", @"Allow screen recording", @"Allow accessibility access", @"Drag to list",
+      @"Drag the app into the list, then switch it on.", @"Reveal in Finder", @"Close" },
+    { @"zh-Hans", @"开启屏幕录制权限", @"开启辅助功能权限", @"拖到列表",
+      @"将左侧图标拖入列表，打开对应开关。", @"在访达中显示应用", @"关闭" },
+    { @"zh-Hant", @"開啟螢幕錄製權限", @"開啟輔助使用權限", @"拖到列表",
+      @"將左側圖示拖入列表，開啟對應的開關。", @"在 Finder 中顯示", @"關閉" },
+    { @"ja", @"画面収録を許可", @"アクセシビリティを許可", @"ドラッグ",
+      @"左のアイコンをリストにドラッグしてオンにします。", @"Finder で表示", @"閉じる" },
+    { @"ko", @"화면 기록 허용", @"손쉬운 사용 허용", @"드래그",
+      @"아이콘을 목록으로 드래그한 후 스위치를 켜세요.", @"Finder에서 보기", @"닫기" },
+    { @"fr", @"Autoriser la capture d’écran", @"Autoriser l’accessibilité", @"Faire glisser",
+      @"Glissez l’app dans la liste, puis activez-la.", @"Afficher dans le Finder", @"Fermer" },
+    { @"de", @"Bildschirmaufnahme erlauben", @"Bedienungshilfen erlauben", @"Ziehen",
+      @"App in die Liste ziehen und aktivieren.", @"Im Finder zeigen", @"Schließen" },
+    { @"es", @"Permitir grabar la pantalla", @"Permitir acceso de accesibilidad", @"Arrastrar",
+      @"Arrastra la app a la lista y actívala.", @"Mostrar en Finder", @"Cerrar" },
+};
+
+static const MPGText *PreferredText(NSArray<NSString *> *languages) {
+    for (NSString *language in languages) {
+        NSLocale *locale = [NSLocale localeWithLocaleIdentifier:language];
+        NSString *key = locale.languageCode;
+        if ([key isEqualToString:@"zh"]) {
+            BOOL traditional = [locale.scriptCode isEqualToString:@"Hant"] ||
+                (!locale.scriptCode && [@[@"TW", @"HK", @"MO"] containsObject:locale.countryCode]);
+            key = traditional ? @"zh-Hant" : @"zh-Hans";
+        }
+        for (size_t i = 0; i < sizeof(translations) / sizeof(translations[0]); i++)
+            if ([translations[i].locale isEqualToString:key])
+                return &translations[i];
     }
-    return nil;
+    return &translations[0];
 }
 
 static NSString *HostName(void) {
@@ -110,6 +144,7 @@ static NSURL *AppURL(void) {
 @property(nonatomic) MPGPermission permission;
 @property(nonatomic) NSTimeInterval started;
 - (instancetype)initForPermission:(MPGPermission)permission;
+- (instancetype)initForPermission:(MPGPermission)permission languages:(NSArray<NSString *> *)languages;
 @property(nonatomic) BOOL seen;
 @end
 
@@ -125,6 +160,10 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
 
 @implementation MPGGuidePanel
 - (instancetype)initForPermission:(MPGPermission)permission {
+    return [self initForPermission:permission languages:NSLocale.preferredLanguages];
+}
+
+- (instancetype)initForPermission:(MPGPermission)permission languages:(NSArray<NSString *> *)languages {
     self = [super initWithContentRect:NSMakeRect(0, 0, 442, 88)
                             styleMask:NSWindowStyleMaskBorderless | NSWindowStyleMaskNonactivatingPanel
                               backing:NSBackingStoreBuffered
@@ -151,7 +190,7 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
     bg.layer.cornerRadius = 15;
     bg.layer.masksToBounds = YES;
     self.contentView = bg;
-    BOOL cn = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];
+    const MPGText *text = PreferredText(languages);
     self.tile = [[MPGAppTile alloc] initWithFrame:NSMakeRect(12, 12, 118, 64)];
     self.tile.wantsLayer = YES;
     self.tile.layer.cornerRadius = 10;
@@ -163,13 +202,12 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
     name.lineBreakMode = NSLineBreakByTruncatingTail;
     self.tile.toolTip = self.title;
     [self.tile addSubview:name];
-    [self.tile addSubview:Label(cn ? @"拖到列表" : @"Drag me", 11, NO, NSMakeRect(46, 15, 72, 16))];
+    [self.tile addSubview:Label(text->drag, 11, NO, NSMakeRect(46, 15, 72, 16))];
     [bg addSubview:self.tile];
-    [bg addSubview:Label(Title(permission, cn), 14, YES, NSMakeRect(143, 54, 246, 21))];
-    [bg addSubview:Label(cn ? @"将左侧图标拖入列表，打开对应开关。"
-                            : @"Drag the icon into the list and switch it on.",
-                         12, NO, NSMakeRect(143, 34, 288, 18))];
-    NSButton *finder = [NSButton buttonWithTitle:cn ? @"在访达中显示应用" : @"Reveal in Finder"
+    NSString *title = permission == MPGScreenRecording ? text->screen : text->accessibility;
+    [bg addSubview:Label(title, 14, YES, NSMakeRect(143, 54, 260, 21))];
+    [bg addSubview:Label(text->instruction, 12, NO, NSMakeRect(143, 34, 288, 18))];
+    NSButton *finder = [NSButton buttonWithTitle:text->finder
                                           target:self
                                           action:@selector(reveal:)];
     finder.bordered = NO;
@@ -179,9 +217,10 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
     finder.frame = NSMakeRect(143, 10, 175, 21);
     [bg addSubview:finder];
     NSButton *close = [NSButton buttonWithImage:[NSImage imageWithSystemSymbolName:@"xmark.circle.fill"
-                                                          accessibilityDescription:cn ? @"关闭" : @"Close"]
+                                                          accessibilityDescription:text->close]
                                          target:self
                                          action:@selector(dismiss:)];
+    close.accessibilityLabel = text->close;
     close.bordered = NO;
     close.frame = NSMakeRect(409, 55, 24, 24);
     [bg addSubview:close];

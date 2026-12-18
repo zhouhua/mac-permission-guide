@@ -1,5 +1,6 @@
 .mpg-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 9px;
   color: var(--mpg-text, inherit);
@@ -16,7 +17,7 @@
   align-items: center;
   gap: 7px;
   margin-left: auto;
-  height: 34px;
+  min-height: 34px;
   border: none;
   border-radius: 7px;
   padding: 0 10px;

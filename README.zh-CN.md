@@ -1,0 +1,98 @@
+# mac-permission-guide
+
+[English](./README.md) · **简体中文**
+
+[交互演示](https://zhouhua.site/projects/mac-permission-guide) · [crates.io](https://crates.io/crates/mac-permission-guide) · [npm](https://www.npmjs.com/package/mac-permission-guide-react) · [MIT 许可](./LICENSE)
+
+让用户在 macOS 系统设置中快速找到你的应用。用户点击按钮后，AppKit 浮条会跟随设置窗口。用户将浮条里的应用图标拖进列表，亲自打开开关。**只有系统检测结果才能确认授权生效。**
+
+默认支持屏幕录制，辅助功能可按需开启。原生浮条可以独立使用，无需 Tauri 或 React。
+
+## main 分支的语言支持
+
+当前源码支持简体中文、繁体中文、英语、日语、韩语、法语、德语和西班牙语。**已发布的 [v0.1.0](https://github.com/zhouhua/mac-permission-guide/tree/v0.1.0) 尚未包含这些改动。**
+
+- AppKit 每次创建浮条时读取 `NSLocale.preferredLanguages`。应用名称和图标来自宿主应用包。
+- React 读取 WebView 的 `navigator.languages`，收到 `languagechange` 事件后更新文案。若 WebView 语言与 macOS 不同，可通过 `locale` 传入宿主的首选语言标签。
+- 两层都按首选顺序选取第一个支持的语言，均不匹配时使用英语。中文优先匹配文字体系，再看地区。例如 `zh-TW` 使用繁体，`zh-Hans-HK` 使用简体。
+- 翻译只影响界面文案，跨进程传递的权限状态值保持不变。
+
+## 试用当前源码
+
+将本仓库克隆到应用项目的同级目录。在 Rust 工程中添加本地依赖，路径按实际目录调整。
+
+```toml
+[dependencies]
+mac-permission-guide = { path = "../mac-permission-guide" }
+```
+
+如果使用 React 适配层，在本仓库使用 Node.js 22.12+ 运行 `npm ci && npm pack`，再在 React 18+ 工程中安装生成的本地 `.tgz`。ESM 入口会导入 CSS。
+
+### Rust
+
+在 AppKit 主线程调用以下方法。Tauri 的异步命令可通过 `window.run_on_main_thread` 调度。仅在用户主动点击时传入 `true`。
+
+```rust
+use mac_permission_guide::{Error, Permission};
+
+fn screen_recording(open: bool) -> Result<&'static str, Error> {
+    let screen = Permission::ScreenRecording;
+    let status = if open { screen.open_settings()? } else { screen.status()? };
+    Ok(status.as_str())
+}
+```
+
+- `status()` 仅读取状态，不打开设置。`dismiss()` 结束引导，不改变系统授权。
+- 在依赖中添加 `features = ["accessibility"]` 后即可使用 `Permission::Accessibility`。
+- 请在有事件循环的 `.app` 中体验拖动。未打包时没有可拖动的应用文件，屏幕录制可能退回系统授权提示。
+- 在 macOS 后台线程调用会返回 `WrongThread`，其他平台返回 `unsupported`。宿主应限制可调用 IPC 的窗口和权限类型，避免接收前端传入的任意应用路径或系统设置 URL。
+
+### 直接接入 AppKit
+
+用 ARC 编译 `native/PermissionGuide.m`，导入 `native/PermissionGuide.h`，链接 AppKit、CoreGraphics、Foundation 和 QuartzCore。翻译已内置，无需单独复制语言资源。启用辅助功能需定义 `MPG_ACCESSIBILITY=1` 并链接 ApplicationServices。
+
+在主线程的按钮回调中调用 `MPGOpenSettings(MPGScreenRecording)`。应用再次激活时，检查 `MPGReadStatus(MPGScreenRecording) == MPGGranted`。
+
+### React
+
+宿主提供一个引用稳定的 `PermissionAdapter` 对象。它的 `status()` 和 `openSettings()` 方法返回 Promise，成功时返回 `required`、`guiding`、`granted` 或 `unsupported`，失败时拒绝 Promise。传入 `null` 会隐藏入口。
+
+```tsx
+import { PermissionRow, usePermissionGuide, type PermissionAdapter } from 'mac-permission-guide-react'
+
+function RecordingAccess({ adapter }: { adapter: PermissionAdapter | null }) {
+  const guide = usePermissionGuide(adapter)
+  return <PermissionRow guide={guide} />
+}
+```
+
+默认标题为“屏幕录制权限”。接入辅助功能时，传入相应的适配器并设置 `permission="accessibility"`。该属性只选择标题，实际操作哪项权限由适配器决定。自定义 `label` 优先于内置标题。`locale="ja"` 仅将 React 权限行切换为日语。
+
+窗口重新获得焦点时组件会刷新状态，引导中每 1.5 秒检查一次。使用相应功能前，请确认 `guide.status === 'granted'`。检测失败时状态为 `unknown`，可用 `guide.refresh()` 重试。打开设置失败时可通过 `guide.failed` 提示用户。
+
+可传入 `icon`、`actionIcon` 和 `className`，并用 `--mpg-surface`、`--mpg-accent`、`--mpg-text`、`--mpg-secondary` 和 `--mpg-success` 覆盖颜色。
+
+## 已发布的 v0.1.0
+
+```sh
+cargo add mac-permission-guide@0.1.0
+npm install mac-permission-guide-react@0.1.0
+```
+
+按需安装对应的包。这个版本的浮条支持简体中文和英语，React 需要显式传入 `locale`（`zh` 或 `en`）和 `label`，例如 `<PermissionRow guide={guide} locale="zh" label="屏幕录制权限" />`。
+
+## 验证
+
+在装有 Xcode 的 Mac 上，从仓库根目录运行以下命令。
+
+```sh
+cargo run --locked --example status
+cargo test --locked --all-features
+DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer sh tests/check-panel.sh
+npm ci && npm test
+sh tests/packages.sh
+```
+
+示例只读取当前进程的状态。离屏测试检查多语言控件、拖放数据和关闭后的清理。打包测试会创建独立项目验证接入。上述测试均不修改系统权限。
+
+每个进程只保留一个浮条。系统设置不在前台时浮条隐藏。授权生效、点击关闭或约 3 分钟超时后，引导结束。真实拖放、身份确认和重启提示仍需在目标 macOS 版本上实测。

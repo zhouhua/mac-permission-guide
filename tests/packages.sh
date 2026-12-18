@@ -34,7 +34,7 @@ const adapter: PermissionAdapter = {
   openSettings: async () => 'guiding',
 }
 export function Demo() {
-  return <PermissionRow guide={usePermissionGuide(adapter)} locale="zh" label="屏幕录制" />
+  return <PermissionRow guide={usePermissionGuide(adapter)} />
 }
 createRoot(document.body.appendChild(document.createElement('div'))).render(<Demo />)
 TSX

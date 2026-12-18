@@ -1,0 +1,65 @@
+import { useSyncExternalStore } from 'react'
+
+export const messages = {
+  en: {
+    screenRecording: 'Screen Recording', accessibility: 'Accessibility',
+    unknown: 'Unknown', granted: 'Allowed', required: 'Required', manage: 'Manage', grant: 'Grant access',
+  },
+  'zh-Hans': {
+    screenRecording: '屏幕录制权限', accessibility: '辅助功能权限',
+    unknown: '待检测', granted: '已授权', required: '待授权', manage: '管理权限', grant: '去授权',
+  },
+  'zh-Hant': {
+    screenRecording: '螢幕錄製權限', accessibility: '輔助使用權限',
+    unknown: '待檢查', granted: '已授權', required: '待授權', manage: '管理權限', grant: '前往授權',
+  },
+  ja: {
+    screenRecording: '画面収録', accessibility: 'アクセシビリティ',
+    unknown: '未確認', granted: '許可済み', required: '未許可', manage: '管理', grant: '許可する',
+  },
+  ko: {
+    screenRecording: '화면 기록', accessibility: '손쉬운 사용',
+    unknown: '확인 전', granted: '허용됨', required: '허용 필요', manage: '관리', grant: '허용하기',
+  },
+  fr: {
+    screenRecording: 'Enregistrement de l’écran', accessibility: 'Accessibilité',
+    unknown: 'Inconnu', granted: 'Autorisé', required: 'Requis', manage: 'Gérer', grant: 'Autoriser',
+  },
+  de: {
+    screenRecording: 'Bildschirmaufnahme', accessibility: 'Bedienungshilfen',
+    unknown: 'Unbekannt', granted: 'Erlaubt', required: 'Erforderlich', manage: 'Verwalten', grant: 'Erlauben',
+  },
+  es: {
+    screenRecording: 'Grabación de pantalla', accessibility: 'Accesibilidad',
+    unknown: 'Sin comprobar', granted: 'Permitido', required: 'Pendiente', manage: 'Gestionar', grant: 'Autorizar',
+  },
+}
+
+type Locale = keyof typeof messages
+
+export function resolveLocale(languages: readonly string[]): Locale {
+  for (const tag of languages) {
+    const [language, scriptOrRegion] = tag.toLowerCase().replace(/_/g, '-').split('-')
+    if (language === 'zh') {
+      return ['hant', 'tw', 'hk', 'mo'].includes(scriptOrRegion) ? 'zh-Hant' : 'zh-Hans'
+    }
+    if (Object.prototype.hasOwnProperty.call(messages, language)) return language as Locale
+  }
+  return 'en'
+}
+
+function systemLocale(): Locale {
+  if (typeof navigator === 'undefined') return 'en'
+  return resolveLocale(navigator.languages?.length ? navigator.languages : [navigator.language || 'en'])
+}
+
+function subscribe(notify: () => void) {
+  if (typeof window === 'undefined') return () => {}
+  window.addEventListener('languagechange', notify)
+  return () => window.removeEventListener('languagechange', notify)
+}
+
+export function useLocale(override?: string) {
+  const system = useSyncExternalStore(subscribe, systemLocale, () => 'en' as const)
+  return override ? resolveLocale([override]) : system
+}

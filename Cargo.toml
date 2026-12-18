@@ -6,7 +6,7 @@ license = "MIT"
 repository = "https://github.com/zhouhua/mac-permission-guide"
 description = "Native AppKit drag guidance for macOS screen recording and optional accessibility permissions"
 readme = "README.md"
-include = ["/src/**", "/native/**", "/examples/**", "/build.rs", "/LICENSE", "/README.md", "/Cargo.lock"]
+include = ["/src/**", "/native/**", "/examples/**", "/build.rs", "/LICENSE", "/README.md", "/README.zh-CN.md", "/Cargo.lock"]
 links = "mac_permission_guide"
 
 [features]

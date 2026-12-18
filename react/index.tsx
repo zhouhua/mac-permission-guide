@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { createPermissionController, type PermissionAdapter } from './controller.js'
+import { messages, useLocale } from './locale.js'
 import './permission.css'
 
 export type { PermissionAdapter, PermissionStatus } from './controller.js'
@@ -22,39 +23,37 @@ export function usePermissionGuide(adapter: PermissionAdapter | null) {
 
 type Props = {
   guide: ReturnType<typeof usePermissionGuide>
-  label: string
-  locale: 'zh' | 'en'
+  /** Defaults to the localized name of the permission. */
+  label?: string
+  /** Optional language tag, e.g. zh-TW. Defaults to the WebView's language preferences. */
+  locale?: string
+  /** Selects the label only. The adapter determines which permission is requested. */
+  permission?: 'screenRecording' | 'accessibility'
   icon?: ReactNode
   actionIcon?: ReactNode
   className?: string
 }
-export function PermissionRow({ guide, label, locale, icon, actionIcon, className = '' }: Props) {
+export function PermissionRow({
+  guide, label, locale, permission = 'screenRecording', icon, actionIcon, className = '',
+}: Props) {
+  const language = useLocale(locale)
   if (guide.status === 'unsupported') return null
-  const zh = locale === 'zh'
+  const text = messages[language]
+  const title = label ?? text[permission]
   const granted = guide.status === 'granted'
-  const state = granted
-    ? zh
-      ? '已授权'
-      : 'Allowed'
-    : guide.status === 'unknown'
-      ? zh
-        ? '待检测'
-        : 'Unknown'
-      : zh
-        ? '待授权'
-        : 'Required'
-  const action = granted ? (zh ? '管理权限' : 'Manage') : zh ? '去授权' : 'Grant access'
+  const state = granted ? text.granted : guide.status === 'unknown' ? text.unknown : text.required
+  const action = granted ? text.manage : text.grant
   return (
-    <div className={'mpg-row ' + className}>
+    <div lang={language} className={'mpg-row ' + className}>
       {icon}
-      <span>{label}</span>
+      <span>{title}</span>
       <small aria-live="polite" data-state={guide.status}>
         {state}
       </small>
       <button
         type="button"
         className="mpg-action"
-        aria-label={label + ' · ' + action}
+        aria-label={title + ' · ' + action}
         disabled={guide.opening}
         onClick={guide.open}
       >

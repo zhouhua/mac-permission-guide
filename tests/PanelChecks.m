@@ -1,10 +1,50 @@
 // Offscreen AppKit fixture. Never opens Settings, changes permissions or initiates a real drag.
 #import "../native/PermissionGuide.m"
 
+static void CheckLocalizedPanels(void) {
+    NSDictionary *cases = @{
+        @"zh": @"zh-Hans", @"zh-CN": @"zh-Hans", @"zh-Hans-HK": @"zh-Hans",
+        @"zh-TW": @"zh-Hant", @"zh_HK": @"zh-Hant", @"zh-MO": @"zh-Hant",
+        @"zh-Hant-CN": @"zh-Hant", @"ja-JP": @"ja", @"ko-KR": @"ko",
+        @"de-AT": @"de", @"es-MX": @"es", @"fr-CA": @"fr", @"en-GB": @"en",
+    };
+    NSCAssert([PreferredText(@[])->locale isEqual:@"en"], @"empty fallback");
+    NSCAssert([PreferredText(@[@"it"])->locale isEqual:@"en"], @"unsupported fallback");
+    for (NSString *tag in cases) {
+        NSArray *languages = @[@"it-IT", tag, @"en"];
+        const MPGText *text = PreferredText(languages);
+        NSCAssert([text->locale isEqual:cases[tag]], @"%@ resolved to %@", tag, text->locale);
+        for (NSNumber *kind in @[@(MPGScreenRecording), @(MPGAccessibility)]) {
+            MPGGuidePanel *panel = [[MPGGuidePanel alloc] initForPermission:kind.unsignedCharValue
+                                                                 languages:languages];
+            NSMutableSet *visible = [NSMutableSet set];
+            for (NSView *view in [panel.contentView.subviews arrayByAddingObjectsFromArray:panel.tile.subviews]) {
+                if ([view isKindOfClass:NSTextField.class]) {
+                    NSTextField *label = (NSTextField *)view;
+                    [visible addObject:label.stringValue];
+                    if (![label.stringValue isEqual:panel.title])
+                        NSCAssert(label.intrinsicContentSize.width <= NSWidth(label.frame),
+                                  @"Too wide: %@ (%g)", label.stringValue, label.intrinsicContentSize.width);
+                } else if ([view isKindOfClass:NSButton.class]) {
+                    NSButton *button = (NSButton *)view;
+                    [visible addObject:button.image ? button.accessibilityLabel : button.title];
+                    NSCAssert(button.intrinsicContentSize.width <= NSWidth(button.frame),
+                              @"Too wide: %@", button.title);
+                }
+            }
+            NSString *title = kind.unsignedCharValue == MPGScreenRecording ? text->screen : text->accessibility;
+            for (NSString *s in @[title, text->drag, text->instruction, text->finder, text->close])
+                NSCAssert(s.length && [visible containsObject:s], @"Missing %@", s);
+            [panel close];
+        }
+    }
+}
+
 int main(void) {
     @autoreleasepool {
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyProhibited];
+        CheckLocalizedPanels();
         NSCAssert([HostName() isEqualToString:@"Atlas Viewer"], @"use CFBundleDisplayName");
         NSCAssert([SettingsPane(MPGScreenRecording) isEqualToString:@"Privacy_ScreenCapture"],
                   @"recording pane");
