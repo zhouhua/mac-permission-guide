@@ -20,7 +20,7 @@ version = "0.0.0"
 edition = "2021"
 
 [dependencies]
-mac-permission-guide = { path = "$crate", features = ["all-permissions"] }
+mac-permission-guide = { path = "$crate", features = ["accessibility", "input-monitoring", "full-disk-access"] }
 TOML
 cargo run --offline
 echo '{"name":"consumer","type":"module","private":true}' > package.json
@@ -31,11 +31,10 @@ import { createRoot } from 'react-dom/client'
 import { PermissionRow, usePermissionGuide, type PermissionAdapter } from 'mac-permission-guide-react'
 const adapter: PermissionAdapter = {
   status: async () => 'required',
-  request: async () => 'requesting',
   openSettings: async () => 'guiding',
 }
 export function Demo() {
-  return <PermissionRow guide={usePermissionGuide(adapter)} permission="camera" />
+  return <PermissionRow guide={usePermissionGuide(adapter)} permission="inputMonitoring" />
 }
 createRoot(document.body.appendChild(document.createElement('div'))).render(<Demo />)
 TSX

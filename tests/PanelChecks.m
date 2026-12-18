@@ -1,41 +1,5 @@
 // Offscreen AppKit fixture. Never opens Settings, changes permissions or initiates a real drag.
-#import <AVFoundation/AVFoundation.h>
-
-// Substitute only the capture device in this test translation unit. The
-// production dispatcher, Info.plist checks and polling loop stay intact.
-static AVAuthorizationStatus cameraStatus = AVAuthorizationStatusNotDetermined;
-static void (^cameraReply)(BOOL);
-static NSUInteger requests;
-@interface FixtureCaptureDevice : NSObject
-@end
-@implementation FixtureCaptureDevice
-+ (AVAuthorizationStatus)authorizationStatusForMediaType:(AVMediaType)type {
-    return cameraStatus;
-}
-+ (void)requestAccessForMediaType:(AVMediaType)type completionHandler:(void (^)(BOOL))reply {
-    NSCAssert([type isEqual:AVMediaTypeVideo], @"missing microphone usage string must block requests");
-    requests++;
-    cameraReply = [reply copy];
-}
-@end
-#define AVCaptureDevice FixtureCaptureDevice
 #import "../native/PermissionGuide.m"
-#undef AVCaptureDevice
-
-static void CheckPromptFlow(void) {
-    NSCAssert(MPGReadStatus(MPGCamera) == MPGRequired && requests == 0, @"checking is silent");
-    NSCAssert(MPGRequest(MPGCamera) == MPGRequesting && requests == 1, @"prompt on click");
-    NSCAssert(MPGRequest(MPGCamera) == MPGRequesting && requests == 1, @"coalesce repeated clicks");
-    NSCAssert(MPGReadStatus(MPGCamera) == MPGRequesting, @"poll while awaiting decision");
-    cameraStatus = AVAuthorizationStatusDenied;
-    cameraReply(NO);
-    NSCAssert(MPGReadStatus(MPGCamera) == MPGDenied, @"respect denial");
-    cameraStatus = AVAuthorizationStatusRestricted;
-    NSCAssert(MPGRequest(MPGCamera) == MPGRestricted && requests == 1, @"respect policy");
-    cameraStatus = AVAuthorizationStatusAuthorized;
-    NSCAssert(MPGRequest(MPGCamera) == MPGGranted && requests == 1, @"do not prompt after grant");
-    cameraReply = nil;
-}
 
 static void CheckLocalizedPanels(void) {
     NSDictionary *cases = @{
@@ -79,36 +43,17 @@ static void CheckLocalizedPanels(void) {
 }
 
 static void CheckPermissionRoutes(void) {
-    for (int i = 0; i <= MPGPersonalVoice; ++i) {
-        MPGPermission p = (MPGPermission)i;
-        NSURL *url = SettingsURL(p);
-        NSCAssert([url.scheme isEqual:@"x-apple.systempreferences"], @"missing destination for %d", i);
-        NSCAssert(CanDrag(p) == (p == MPGScreenRecording || p == MPGAccessibility ||
-                                  p == MPGInputMonitoring || p == MPGFullDiskAccess), @"drag routing");
-        NSCAssert(UsesPrompt(p) == (p >= MPGCamera), @"unexpected request strategy %d", i);
-        if (UsageKey(p) && p != MPGCamera) {
-            NSCAssert(CheckHost(p) == MPGMissingUsageDescription, @"fixture must fail before prompting");
-        }
+    NSCAssert([SettingsPane(MPGInputMonitoring) isEqual:@"Privacy_ListenEvent"], @"input pane");
+    NSCAssert([SettingsPane(MPGFullDiskAccess) isEqual:@"Privacy_AllFiles"], @"disk pane");
+    for (int i = 4; i <= UINT8_MAX; ++i) {
+        NSCAssert(!SettingsPane((MPGPermission)i), @"only drag destinations are allowed");
+        NSCAssert(MPGReadStatus((MPGPermission)i) == MPGUnsupported, @"unsupported state");
     }
-    NSCAssert(MPGRequest(MPGMicrophone) == MPGMissingUsageDescription, @"microphone needs a purpose string");
-    NSCAssert(MPGRequest((MPGPermission)255) == MPGUnsupported, @"reject unknown requests");
-    NSCAssert(MPGReadStatus((MPGPermission)255) == MPGUnsupported, @"reject unknown queries");
-    NSCAssert(MPGAutomationAccess("local.example", 1, 1, 0) == MPGWrongThread, @"never block AppKit");
-    NSCAssert([SettingsPane(MPGInputMonitoring) isEqual:@"Privacy_ListenEvent"], @"input");
-    NSCAssert([SettingsPane(MPGFullDiskAccess) isEqual:@"Privacy_AllFiles"], @"disk");
-    NSCAssert([SettingsPane(MPGDocuments) isEqual:@"Privacy_FilesAndFolders"], @"documents");
-    NSCAssert([UsageKey(MPGCamera) isEqual:@"NSCameraUsageDescription"], @"camera key");
-    NSCAssert([UsageKey(MPGPhotosAddOnly) isEqual:@"NSPhotoLibraryAddUsageDescription"], @"add only key");
-    for (int i = MPGFullDiskAccess; i <= MPGLoginItems; ++i)
-        NSCAssert(MPGReadStatus((MPGPermission)i) == MPGManual, @"never infer access from opening a pane");
-    MPGRequestToken *read = [MPGRequestToken new];
-    read.finished = YES;
-    read.expires = NSProcessInfo.processInfo.systemUptime + 3;
-    notificationRead = read;
-    notificationResult = MPGDenied;
-    NSCAssert(MPGReadStatus(MPGNotifications) == MPGDenied && !notificationRead, @"consume async result once");
-    pending[MPGCamera] = [MPGRequestToken new];
-    NSCAssert(MPGReadStatus(MPGCamera) == MPGRequestFailed && !pending[MPGCamera], @"expired prompt");
+    NSCAssert(MPGReadStatus(MPGFullDiskAccess) == MPGManual, @"disk access requires manual verification");
+    guide = [[MPGGuidePanel alloc] initForPermission:MPGFullDiskAccess];
+    NSCAssert(MPGReadStatus(MPGFullDiskAccess) == MPGGuiding, @"active disk guide");
+    NSCAssert(MPGDismiss(MPGFullDiskAccess) == MPGManual, @"dismissal is not authorization");
+    NSCAssert(!guide, @"dismissal releases the panel");
 }
 
 int main(void) {
@@ -117,14 +62,13 @@ int main(void) {
         [app setActivationPolicy:NSApplicationActivationPolicyProhibited];
         CheckLocalizedPanels();
         CheckPermissionRoutes();
-        CheckPromptFlow();
         NSCAssert([HostName() isEqualToString:@"Atlas Viewer"], @"use CFBundleDisplayName");
         NSCAssert([SettingsPane(MPGScreenRecording) isEqualToString:@"Privacy_ScreenCapture"],
                   @"recording pane");
         NSCAssert([SettingsPane(MPGAccessibility) isEqualToString:@"Privacy_Accessibility"],
                   @"accessibility pane");
         NSCAssert(MPGOpenSettings((MPGPermission)255) == MPGUnsupported, @"invalid pane");
-        for (NSNumber *kind in @[ @(MPGScreenRecording), @(MPGAccessibility) ]) {
+        for (NSNumber *kind in @[@(MPGScreenRecording), @(MPGAccessibility), @(MPGInputMonitoring), @(MPGFullDiskAccess)]) {
             MPGGuidePanel *panel = [[MPGGuidePanel alloc] initForPermission:kind.unsignedCharValue];
             NSCAssert(!panel.visible && panel.floatingPanel && !panel.hidesOnDeactivate,
                       @"nonactivating panel");

@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react'
 import { createPermissionController, type PermissionAdapter } from './controller.js'
 import { messages, useLocale } from './locale.js'
-import { feedback, labels, type PermissionKind } from './permissions.js'
+import type { PermissionKind } from './permissions.js'
 import './permission.css'
 
-export type { PermissionKind } from './permissions.js'
+export { permissionKinds, type PermissionKind } from './permissions.js'
 
 export type { PermissionAdapter, PermissionStatus } from './controller.js'
 
@@ -42,15 +42,9 @@ export function PermissionRow({
   const language = useLocale(locale)
   if (guide.status === 'unsupported') return null
   const text = messages[language]
-  const title = label ?? (permission === 'screenRecording' || permission === 'accessibility'
-    ? text[permission] : labels[permission][language])
-  const granted = guide.status === 'granted'
-  const status = guide.status === 'guiding' ? 'required' : guide.status
-  const state = status === 'unknown' || status === 'required' || status === 'granted'
-    ? text[status] : feedback[status][language]
-  const action = granted ? text.manage
-    : status === 'unknown' || status === 'required' || status === 'requesting'
-      ? text.grant : feedback.settings[language]
+  const title = label ?? text[permission]
+  const state = text[guide.status === 'guiding' ? 'required' : guide.status]
+  const action = guide.status === 'granted' ? text.manage : guide.status === 'manual' ? text.settings : text.grant
   return (
     <div lang={language} className={'mpg-row ' + className}>
       {icon}
@@ -62,7 +56,7 @@ export function PermissionRow({
         type="button"
         className="mpg-action"
         aria-label={title + ' · ' + action}
-        disabled={guide.opening || status === 'requesting'}
+        disabled={guide.opening}
         onClick={guide.open}
       >
         {action}

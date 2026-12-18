@@ -1,8 +1,7 @@
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import { PermissionRow, type usePermissionGuide } from '../react/index.js'
+import { permissionKinds, PermissionRow, type usePermissionGuide } from '../react/index.js'
 import { messages, resolveLocale } from '../react/locale.js'
-import { feedback, labels } from '../react/permissions.js'
 
 const guide: ReturnType<typeof usePermissionGuide> = {
   status: 'required', opening: false, failed: false, refresh: vi.fn(), open: vi.fn(),
@@ -60,20 +59,16 @@ it('follows WebView changes without overriding explicit locale or custom labels'
   expect(renderer.toJSON()).toBeNull()
 })
 
-it('provides titles for all native entries and distinguishes manual and limited access', () => {
+it('localizes four drag targets and the manual disk access result', () => {
   act(() => { renderer = create(<PermissionRow guide={guide} />) })
-  const kinds = Object.keys(labels) as (keyof typeof labels)[]
-  expect(kinds).toHaveLength(37)
-  for (const kind of kinds) {
-    for (const [locale, title] of Object.entries(labels[kind])) {
-      expect(title.length).toBeGreaterThan(0)
+  for (const [locale, text] of Object.entries(messages)) {
+    for (const kind of permissionKinds) {
       act(() => renderer.update(<PermissionRow guide={guide} permission={kind} locale={locale} />))
-      expect(renderer.root.findByType('span').children).toEqual([title])
+      expect(renderer.root.findByType('span').children).toEqual([text[kind]])
     }
-  }
-  for (const status of ['requesting', 'manual', 'restricted', 'denied', 'limited'] as const) {
-    act(() => renderer.update(<PermissionRow permission="photos" locale="zh" guide={{ ...guide, status }} />))
-    expect(renderer.root.findByType('small').children).toEqual([feedback[status]['zh-Hans']])
-    expect(renderer.root.findByType('button').props.disabled).toBe(status === 'requesting')
+    act(() => renderer.update(<PermissionRow permission="fullDiskAccess" locale={locale}
+      guide={{ ...guide, status: 'manual' }} />))
+    expect(renderer.root.findByType('small').children).toEqual([text.manual])
+    expect(renderer.root.findByType('button').children).toEqual([text.settings])
   }
 })

@@ -78,7 +78,38 @@ static NSURL *AppURL(void) {
     return [url.pathExtension.lowercaseString isEqualToString:@"app"] ? url : nil;
 }
 
-#include "PermissionRequests.inc"
+static NSString *SettingsPane(MPGPermission kind) {
+    switch (kind) {
+    case MPGScreenRecording: return @"Privacy_ScreenCapture";
+#ifdef MPG_ACCESSIBILITY
+    case MPGAccessibility: return @"Privacy_Accessibility";
+#endif
+#ifdef MPG_INPUT_MONITORING
+    case MPGInputMonitoring: return @"Privacy_ListenEvent";
+#endif
+#ifdef MPG_FULL_DISK_ACCESS
+    case MPGFullDiskAccess: return @"Privacy_AllFiles";
+#endif
+    }
+    return nil;
+}
+
+static MPGState Authorization(MPGPermission kind) {
+    switch (kind) {
+    case MPGScreenRecording: return CGPreflightScreenCaptureAccess() ? MPGGranted : MPGRequired;
+#ifdef MPG_ACCESSIBILITY
+    case MPGAccessibility: return AXIsProcessTrusted() ? MPGGranted : MPGRequired;
+#endif
+#ifdef MPG_INPUT_MONITORING
+    case MPGInputMonitoring: return CGPreflightListenEventAccess() ? MPGGranted : MPGRequired;
+#endif
+#ifdef MPG_FULL_DISK_ACCESS
+    // Do not probe private files or infer a grant from a successful drop.
+    case MPGFullDiskAccess: return MPGManual;
+#endif
+    }
+    return MPGUnsupported;
+}
 
 @interface MPGAppTile : NSView <NSDraggingSource>
 @property(nonatomic) BOOL dragging;
@@ -193,8 +224,10 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
     [self.tile addSubview:Label(text->drag, 11, NO, NSMakeRect(46, 15, 72, 16))];
     [bg addSubview:self.tile];
     NSString *title = permission == MPGScreenRecording ? text->screen : text->accessibility;
-#ifdef MPG_SETTINGS
+#ifdef MPG_INPUT_MONITORING
     if (permission == MPGInputMonitoring) title = text->input;
+#endif
+#ifdef MPG_FULL_DISK_ACCESS
     if (permission == MPGFullDiskAccess) title = text->disk;
 #endif
     [bg addSubview:Label(title, 14, YES, NSMakeRect(143, 54, 260, 21))];
@@ -297,27 +330,9 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
 }
 @end
 
-static MPGState CurrentState(MPGPermission kind) {
-    MPGRequestToken *token = pending[kind];
-    if (token && !token.finished && NSProcessInfo.processInfo.systemUptime >= token.expires) {
-        pending[kind] = nil;
-        return MPGRequestFailed;
-    }
-#ifdef MPG_NOTIFICATIONS
-    if (kind == MPGNotifications && token && !token.finished) return MPGRequesting;
-#endif
-    MPGState state = Authorization(kind);
-    if (!token) return state;
-    if (state == MPGRequired && !token.finished) return MPGRequesting;
-    pending[kind] = nil;
-    if (token.failed && (state == MPGRequired || state == MPGRequesting)) return MPGRequestFailed;
-    return state;
-}
-
 MPGState MPGReadStatus(MPGPermission permission) {
     if (!NSThread.isMainThread) return MPGWrongThread;
-    if (!SettingsPane(permission)) return MPGUnsupported;
-    MPGState state = CurrentState(permission);
+    MPGState state = Authorization(permission);
     if (guide && guide.permission == permission && (state == MPGRequired || state == MPGManual))
         return MPGGuiding;
     return state;
@@ -325,22 +340,13 @@ MPGState MPGReadStatus(MPGPermission permission) {
 
 MPGState MPGOpenSettings(MPGPermission permission) {
     if (!NSThread.isMainThread) return MPGWrongThread;
-    NSURL *url = SettingsURL(permission);
-    if (!url) return MPGUnsupported;
-    if (![NSWorkspace.sharedWorkspace openURL:url]) {
-        NSURL *fallback = [NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security"];
-        if ([url isEqual:fallback] || ![NSWorkspace.sharedWorkspace openURL:fallback]) return MPGOpenFailed;
-        [guide close];
-        return MPGManual;
-    }
+    NSString *pane = SettingsPane(permission);
+    if (!pane) return MPGUnsupported;
+    if (!AppURL()) return MPGInvalidHost;
+    NSString *link = [@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:pane];
+    if (![NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:link]]) return MPGOpenFailed;
     [guide close];
-    if (!CanDrag(permission)) return MPGReadStatus(permission);
-    MPGState state = Authorization(permission);
-    if (state == MPGGranted) return state;
-    if (!AppURL()) {
-        if (permission == MPGScreenRecording) CGRequestScreenCaptureAccess();
-        return MPGReadStatus(permission);
-    }
+    if (Authorization(permission) == MPGGranted) return MPGGranted;
     guide = [[MPGGuidePanel alloc] initForPermission:permission];
     if (!guide) return MPGOpenFailed;
     guide.follow = [NSTimer scheduledTimerWithTimeInterval:.45
@@ -349,24 +355,6 @@ MPGState MPGOpenSettings(MPGPermission permission) {
                                                   userInfo:nil
                                                    repeats:YES];
     return MPGGuiding;
-}
-
-MPGState MPGRequest(MPGPermission kind) {
-    if (!NSThread.isMainThread) return MPGWrongThread;
-    if (!SettingsPane(kind)) return MPGUnsupported;
-    if (UsesPrompt(kind)) {
-        MPGState host = CheckHost(kind);
-        if (host != MPGRequired) return host;
-    }
-#ifdef MPG_NOTIFICATIONS
-    // Notification reads are asynchronous. The OS coalesces repeated requests.
-    if (kind == MPGNotifications && !pending[kind]) return StartPrompt(kind);
-#endif
-    MPGState state = MPGReadStatus(kind);
-    if (state == MPGRequired && !CanDrag(kind)) return StartPrompt(kind);
-    if (state == MPGRequired || state == MPGManual || state == MPGDenied || state == MPGLimited)
-        return MPGOpenSettings(kind);
-    return state;
 }
 
 MPGState MPGDismiss(MPGPermission permission) {
