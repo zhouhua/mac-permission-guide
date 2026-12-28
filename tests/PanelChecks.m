@@ -1,6 +1,62 @@
 // Offscreen AppKit fixture. Never opens Settings, changes permissions or initiates a real drag.
 #import "../native/PermissionGuide.m"
 
+@interface OffscreenGuide : MPGGuidePanel
+@property(nonatomic) NSRect settingsWindowBounds;
+@property(nonatomic) BOOL shown;
+@end
+
+@implementation OffscreenGuide
+- (void)orderFrontRegardless { self.shown = YES; }
+- (void)orderOut:(id)sender { self.shown = NO; }
+@end
+
+static void CheckWindowTracking(void) {
+    OffscreenGuide *panel = [[OffscreenGuide alloc] initForPermission:MPGFullDiskAccess];
+    panel.started -= 5;
+    [panel tick:nil];
+    NSCAssert(!panel.shown, @"no detached fallback while waiting for Settings");
+    panel.settingsWindowBounds = NSMakeRect(100, 100, 740, 625);
+    [panel tick:nil];
+    NSCAssert(!panel.shown, @"wait for pane navigation");
+    panel.settingsWindowBounds = NSMakeRect(100, 100, 740, 700);
+    [panel tick:nil];
+    [panel tick:nil];
+    NSCAssert(!panel.shown, @"resizing restarts the wait");
+    [panel tick:nil];
+    NSCAssert(panel.shown, @"follow stable Settings even when another app has focus");
+    panel.settingsWindowBounds = NSOffsetRect(panel.settingsWindowBounds, 20, 0);
+    [panel tick:nil];
+    NSCAssert(panel.shown, @"keep following during movement");
+    panel.settingsWindowBounds = NSZeroRect;
+    [panel tick:nil];
+    NSCAssert(!panel.shown, @"hide when Settings leaves the screen");
+    panel.settingsWindowBounds = NSMakeRect(100, 100, 740, 700);
+    [panel tick:nil];
+    NSCAssert(!panel.shown, @"wait again when the same window returns");
+    [panel tick:nil];
+    [panel tick:nil];
+    NSCAssert(panel.shown, @"resume following the restored window");
+    [panel close];
+}
+
+static void CheckPanelMask(void) {
+    MPGGuidePanel *panel = [[MPGGuidePanel alloc] initForPermission:MPGScreenRecording];
+    NSVisualEffectView *background = (NSVisualEffectView *)panel.contentView;
+    NSImage *mask = background.maskImage;
+    NSCAssert(!panel.opaque && panel.backgroundColor.alphaComponent == 0 && mask,
+              @"mask the backdrop as well as the panel contents");
+    NSBitmapImageRep *pixels = [NSBitmapImageRep imageRepWithData:mask.TIFFRepresentation];
+    NSInteger x = pixels.pixelsWide - 1, y = pixels.pixelsHigh - 1;
+    NSCAssert([pixels colorAtX:0 y:0].alphaComponent == 0 &&
+              [pixels colorAtX:x y:0].alphaComponent == 0 &&
+              [pixels colorAtX:0 y:y].alphaComponent == 0 &&
+              [pixels colorAtX:x y:y].alphaComponent == 0 &&
+              [pixels colorAtX:x / 2 y:y / 2].alphaComponent == 1,
+              @"transparent corners and solid center");
+    [panel close];
+}
+
 static void CheckLocalizedPanels(void) {
     NSDictionary *cases = @{
         @"zh": @"zh-Hans", @"zh-CN": @"zh-Hans", @"zh-Hans-HK": @"zh-Hans",
@@ -60,6 +116,8 @@ int main(void) {
     @autoreleasepool {
         NSApplication *app = NSApplication.sharedApplication;
         [app setActivationPolicy:NSApplicationActivationPolicyProhibited];
+        CheckPanelMask();
+        CheckWindowTracking();
         CheckLocalizedPanels();
         CheckPermissionRoutes();
         NSCAssert([HostName() isEqualToString:@"Atlas Viewer"], @"use CFBundleDisplayName");

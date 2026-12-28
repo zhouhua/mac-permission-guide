@@ -162,9 +162,10 @@ static MPGState Authorization(MPGPermission kind) {
 @property(nonatomic, strong) MPGAppTile *tile;
 @property(nonatomic) MPGPermission permission;
 @property(nonatomic) NSTimeInterval started;
+@property(nonatomic) NSRect lastBounds;
+@property(nonatomic) NSUInteger stableSamples;
 - (instancetype)initForPermission:(MPGPermission)permission;
 - (instancetype)initForPermission:(MPGPermission)permission languages:(NSArray<NSString *> *)languages;
-@property(nonatomic) BOOL seen;
 @end
 
 static MPGGuidePanel *guide;
@@ -205,9 +206,18 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
     NSVisualEffectView *bg = [[NSVisualEffectView alloc] initWithFrame:self.contentView.bounds];
     bg.material = NSVisualEffectMaterialPopover;
     bg.state = NSVisualEffectStateActive;
-    bg.wantsLayer = YES;
-    bg.layer.cornerRadius = 15;
-    bg.layer.masksToBounds = YES;
+    // A layer clip alone leaves the window's backdrop and shadow rectangular.
+    CGFloat radius = 15;
+    CGFloat side = 2 * radius + 1;
+    NSImage *mask = [NSImage imageWithSize:NSMakeSize(side, side) flipped:NO
+                            drawingHandler:^BOOL(NSRect rect) {
+        [NSColor.blackColor setFill];
+        [[NSBezierPath bezierPathWithRoundedRect:rect xRadius:radius yRadius:radius] fill];
+        return YES;
+    }];
+    mask.capInsets = NSEdgeInsetsMake(radius, radius, radius, radius);
+    mask.resizingMode = NSImageResizingModeStretch;
+    bg.maskImage = mask;
     self.contentView = bg;
     const MPGText *text = PreferredText(languages);
     self.tile = [[MPGAppTile alloc] initWithFrame:NSMakeRect(12, 12, 118, 64)];
@@ -268,6 +278,31 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
     if (guide == self)
         guide = nil;
 }
+- (NSRect)settingsWindowBounds {
+    // Settings can stay on screen while Finder or a system dialog has focus.
+    NSRunningApplication *settings =
+        [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.systempreferences"].firstObject ?:
+        [NSRunningApplication runningApplicationsWithBundleIdentifier:@"com.apple.SystemSettings"].firstObject;
+    if (!settings || settings.hidden)
+        return NSZeroRect;
+    // CG window bounds are top-down, while AppKit is bottom-up. No accessibility permission needed.
+    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
+        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
+    for (NSDictionary *info in windows) {
+        if ([info[(id)kCGWindowOwnerPID] intValue] != settings.processIdentifier ||
+            [info[(id)kCGWindowLayer] intValue] != 0)
+            continue;
+        CGRect frame;
+        if (CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(id)kCGWindowBounds],
+                                                   &frame) &&
+            frame.size.width > 490 && frame.size.height > 330) {
+            return NSMakeRect(frame.origin.x,
+                              NSMaxY(NSScreen.screens.firstObject.frame) - CGRectGetMaxY(frame),
+                              frame.size.width, frame.size.height);
+        }
+    }
+    return NSZeroRect;
+}
 - (void)tick:(NSTimer *)timer {
     if (self.tile.dragging)
         return;
@@ -276,52 +311,32 @@ static NSTextField *Label(NSString *s, CGFloat size, BOOL bold, NSRect rect) {
         [self close];
         return;
     }
-    NSRunningApplication *front = NSWorkspace.sharedWorkspace.frontmostApplication;
-    if (![front.bundleIdentifier isEqualToString:@"com.apple.systempreferences"] &&
-        ![front.bundleIdentifier isEqualToString:@"com.apple.SystemSettings"]) {
+    NSRect bounds = [self settingsWindowBounds];
+    if (NSIsEmptyRect(bounds)) {
+        self.stableSamples = 0;
         [self orderOut:nil];
         return;
     }
-    // CG window bounds are top-down, while AppKit is bottom-up. No accessibility permission needed.
-    NSArray *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
-        kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID));
-    NSRect bounds = NSZeroRect;
-    for (NSDictionary *info in windows) {
-        if ([info[(id)kCGWindowOwnerPID] intValue] != front.processIdentifier ||
-            [info[(id)kCGWindowLayer] intValue] != 0)
-            continue;
-        CGRect frame;
-        if (CGRectMakeWithDictionaryRepresentation((__bridge CFDictionaryRef)info[(id)kCGWindowBounds],
-                                                   &frame) &&
-            frame.size.width > 490 && frame.size.height > 330) {
-            bounds = NSMakeRect(frame.origin.x,
-                                NSMaxY(NSScreen.screens.firstObject.frame) - CGRectGetMaxY(frame),
-                                frame.size.width, frame.size.height);
-            break;
-        }
+    // The deep link can activate Settings before pane navigation finishes. Wait for
+    // two stable polling intervals (~0.9s), then follow movement without delay.
+    const NSUInteger requiredSamples = 3;
+    if (self.stableSamples < requiredSamples) {
+        self.stableSamples = NSEqualRects(bounds, self.lastBounds) ? self.stableSamples + 1 : 1;
+        self.lastBounds = bounds;
+        if (self.stableSamples < requiredSamples)
+            return;
     }
     NSScreen *screen = NSScreen.mainScreen;
     for (NSScreen *candidate in NSScreen.screens) {
-        if (!NSIsEmptyRect(bounds) &&
-            NSPointInRect(NSMakePoint(NSMidX(bounds), NSMidY(bounds)), candidate.frame))
+        if (NSPointInRect(NSMakePoint(NSMidX(bounds), NSMidY(bounds)), candidate.frame))
             screen = candidate;
     }
     NSRect safe = NSInsetRect(screen.visibleFrame, 10, 10);
     CGFloat w = self.frame.size.width, h = self.frame.size.height;
-    NSPoint pos;
-    if (NSIsEmptyRect(bounds)) {
-        if (self.seen || elapsed < 1.8) {
-            [self orderOut:nil];
-            return;
-        }
-        pos = NSMakePoint(NSMidX(safe) - w / 2, NSMinY(safe) + 12);
-    } else {
-        self.seen = YES;
-        CGFloat y = NSMinY(bounds) - h - 10;
-        if (y < NSMinY(safe))
-            y = NSMaxY(bounds) + h + 10 <= NSMaxY(safe) ? NSMaxY(bounds) + 10 : NSMinY(bounds) + 16;
-        pos = NSMakePoint(NSMaxX(bounds) - w - 18, y);
-    }
+    CGFloat y = NSMinY(bounds) - h - 10;
+    if (y < NSMinY(safe))
+        y = NSMaxY(bounds) + h + 10 <= NSMaxY(safe) ? NSMaxY(bounds) + 10 : NSMinY(bounds) + 16;
+    NSPoint pos = NSMakePoint(NSMaxX(bounds) - w - 18, y);
     pos.x = MAX(NSMinX(safe), MIN(pos.x, NSMaxX(safe) - w));
     pos.y = MAX(NSMinY(safe), MIN(pos.y, NSMaxY(safe) - h));
     [self setFrameOrigin:pos];
